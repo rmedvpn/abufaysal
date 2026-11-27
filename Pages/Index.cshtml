@@ -3,7 +3,7 @@
 @inject IHttpContextAccessor HttpContextAccessor
 
 @{
-   // if (!WebSecurity.IsAuthenticated) { Response.Redirect("/Login"); }
+    if (!WebSecurity.IsAuthenticated) { Response.Redirect("/Login"); }
     string username = WebSecurity.CurrentUserName;
     int u_id = WebSecurity.CurrentUserId;
     var db = Database.Open("faysal");
@@ -18,11 +18,9 @@
 
 <input type="hidden" name="starterpage" id="starter_page" value="go_to" />
 
-<section class="wel_sec" style="text-align:center">
+<section id="AbuHomeScreen" class="wel_sec" style="text-align:center">
     <div class="container" >
         <center>
-            <div class="top_spacer"></div>
-
             @if (u_id > 0)
             {
                 <div class="mainGreet">
@@ -50,8 +48,6 @@
                 <div class="HomeSubSlogan2">מזמינים היום מקבלים מחר
             </div>
 
-                <div class="HomeBtn" onclick="PageLoad('ORDERS');" style="display:none;">הזמנה חדשה &gt;</div>
-                <div class="HomeBtn" onclick="sbload('MainMenu','Caller?p1=MainMenu');">מתחילים כאן &gt;</div>
             </div>
 
         </center>

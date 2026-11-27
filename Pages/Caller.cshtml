@@ -78,6 +78,18 @@
             }
             break;
 
+        case "OrderUpdates":
+            Layout = null;
+            if (!WebSecurity.IsAuthenticated || WebSecurity.CurrentUserId <= 0)
+            {
+                <p>יש להתחבר כדי לראות את עדכוני ההזמנות.</p>
+            }
+            else
+            {
+                @await Html.PartialAsync("~/Pages/Shared/Partials/_OrderUpdates.cshtml")
+            }
+            break;
+
         case "MemberInfo":
             if (true)
             {
@@ -200,4 +212,5 @@
 
 
 }
+
 

@@ -1,0 +1,90 @@
+<nav id="SiteBottomBar" class="siteBottomBar" dir="rtl" aria-label="פעולות בחנות">
+    <div id="SiteBottomBarStandard" class="siteBottomBarInner">
+        <button id="SiteBottomBarMember" class="siteBottomBarShortcut" type="button" aria-label="אזור אישי"></button>
+        <button id="SiteBottomBarFaq" class="siteBottomBarShortcut" type="button" aria-label="שאלות נפוצות"></button>
+        <button id="SiteBottomBarAction" class="siteBottomBarAction" type="button">
+            <span id="SiteBottomBarActionLabel">הזמנה חדשה</span>
+        </button>
+    </div>
+</nav>
+
+<style>
+    :root {
+        --site-bottom-bar-space: calc(78px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .siteBottomBar {
+        position: fixed;
+        inset: auto 0 0;
+        z-index: 999999;
+        padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+        pointer-events: none;
+    }
+
+    .siteBottomBarInner {
+        display: flex;
+        gap: 8px;
+        max-width: 600px;
+        margin-inline: auto;
+    }
+
+    .siteBottomBarAction,
+    .siteBottomBarShortcut {
+        display: grid;
+        place-items: center;
+        min-height: 60px;
+        padding: 6px 10px;
+        border: 0;
+        border-radius: 20px;
+        box-shadow: 0 2px 12px rgba(0, 0, 0, .12);
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+        pointer-events: auto;
+    }
+
+    .siteBottomBarAction {
+        flex: 1;
+        background: var(--green, #104b3c);
+        color: #fff;
+        font-size: 18px;
+    }
+
+    .siteBottomBarShortcut {
+        flex: 0 0 64px;
+        box-sizing: border-box;
+        background: #faf9f4;
+        color: var(--green, #104b3c);
+    }
+
+    #SiteBottomBarMember {
+        background: var(--green, #104b3c);
+        color: #fff;
+    }
+
+    .siteBottomBarShortcut[hidden] { display: none; }
+
+    .siteTopBarButton:focus-visible,
+    .siteBottomBarAction:focus-visible,
+    .siteBottomBarShortcut:focus-visible {
+        outline: 2px solid var(--green, #104b3c);
+        outline-offset: 2px;
+    }
+
+    #MainBodyContent {
+        padding-top: var(--site-top-bar-space);
+        padding-bottom: var(--site-bottom-bar-space);
+    }
+
+    [off-canvas] {
+        height: calc(100% - var(--site-top-bar-space) - var(--site-bottom-bar-space));
+    }
+
+    [off-canvas~="right"] {
+        top: var(--site-top-bar-space);
+    }
+
+    [off-canvas~="bottom"] {
+        bottom: var(--site-bottom-bar-space);
+    }
+</style>

@@ -1,0 +1,82 @@
+@using Faysal.Helpers
+
+@{
+    var local_time = AppFunctions.LocalTime();
+    var culture = new System.Globalization.CultureInfo("he-IL");
+    using var db = Database.Open("faysal");
+    var orders = db.Query(
+        "SELECT TOP(5) order_id, ts, order_status, grand_total FROM OrderTracking WHERE u_id=@0 ORDER BY ts DESC",
+        WebSecurity.CurrentUserId);
+}
+
+<section class="wel_sec" dir="rtl">
+    <div class="container">
+        <h2 class="MainMenuTitle">מעקב ועדכונים</h2>
+        @if (orders.Count == 0)
+        {
+            <p>אין עדכוני הזמנות להצגה.</p>
+        }
+        else
+        {
+            <div class="PropItemQuanMenu">
+                @foreach (var order in orders)
+                {
+                    int order_status = order.order_status;
+                    string ordStatus = AppFunctions.GetTitleById("OrderStatus", order_status);
+                    string ordAction = "Caller?p1=OrderInfo&p2=" + order.order_id;
+
+                    if (order_status == 50)
+                    {
+                        ordAction = "Caller?p1=OrderFeedback&p2=" + order.order_id;
+                    }
+
+
+                    <div class="OrderTrackItem" onclick="sbload('BottomUp','@ordAction');">
+                        <div class="B" style="float:right;">
+                            <div class="OrderInfBtn">
+                                ?
+                            </div>
+
+
+                        </div>
+
+                        <div class="B" style="float:right;width:25%;text-align:right;">
+                            @if (order.ts.ToShortDateString() == local_time.ToShortDateString())
+                            {
+                                <span>
+                                    @order.ts.ToString("HH:mm")
+                                </span>
+                                
+                            }
+                            else
+                            {
+                                <span>
+                                    @order.ts.ToShortDateString()
+                                </span>
+                            }
+                            
+                            
+                        </div>
+                        <div class="B" style="float:right;width:40%;text-align:right">
+                            @ordStatus
+                            @if(order_status==50){
+                                <div class="B" style="color:#f00">נא למלא משוב</div>
+                            }
+                        </div>
+
+
+
+                        <div class="B" style="float:left;">
+                            @order.grand_total.ToString("C0",culture)
+
+
+                        </div>
+
+                    </div>
+
+
+                }
+            </div>
+        }
+    </div>
+</section>

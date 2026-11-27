@@ -65,12 +65,27 @@
         </button>
     </div>
 
+    @await Html.PartialAsync("~/Pages/Shared/Partials/_SiteTopBar.cshtml")
+    @await Html.PartialAsync("~/Pages/Shared/Partials/_SiteBottomBar.cshtml")
+
     <div id="MainBodyContent">
         @RenderBody()
 
 
     </div>
-    <div off-canvas="MainSb right overlay" style="padding: 0px;background-color: #ede7d5;">
+    <div off-canvas="StorefrontSb bottom overlay" style="padding:0;background-color:#ede7d5;">
+        <div id="StorefrontSbLoader" role="status" aria-label="טוען"
+             style="display:none;position:absolute;inset:0;background:#ede7d5;z-index:99000;">
+            <div class="spinner" style="text-align:center;padding:50px;">
+                <div class="bounce1"></div>
+                <div class="bounce2"></div>
+                <div class="bounce3"></div>
+            </div>
+        </div>
+        <div id="StorefrontSbContent"></div>
+    </div>
+
+    <div off-canvas="MainSb bottom overlay" style="padding: 0px;background-color: #ede7d5;">
         <a name="TopMainSbMark"></a>
         <button style="font-size: 24px;position: absolute;left: 5px;border: 0;background: transparent;z-index: 99999;display: none" onclick="controller.close('MainSb')">❎</button>
 
@@ -86,7 +101,7 @@
 
     </div>
 
-    <div off-canvas="SubMenu right overlay" style="padding: 0px;background-color: #ede7d5;">
+    <div off-canvas="SubMenu bottom overlay" style="padding: 0px;background-color: #ede7d5;">
         <a name="TopSubMenuMark"></a>
 
         <button style="font-size: 24px;position: absolute;left: 5px;border: 0;background: transparent;z-index: 99999;display: none" onclick="controller.close('SubMenu');">❎</button>
@@ -103,7 +118,7 @@
 
     </div>
 
-    <div off-canvas="SubMenuDialog right overlay" style="padding: 0px;background-color: #ede7d5;">
+    <div off-canvas="SubMenuDialog bottom overlay" style="padding: 0px;background-color: #ede7d5;">
         <a name="TopSubMenuDialogMark"></a>
 
         <button style="font-size: 24px;position: absolute;left: 5px;border: 0;background: transparent;z-index: 99999;display: none" onclick="controller.close('SubMenuDialog');">❎</button>
@@ -153,11 +168,13 @@
     <script src="js/jquery-3.2.1.min.js"></script>
     <script src="js/slidebars.js"></script>
     <script src="js/sb_scripts.js"></script>
+    <script src="@Url.Content("~/js/siteBars.js")"></script>
 
 
     <script>
         var controller = new slidebars();
         controller.init();
+        InitSiteBars();
     </script>
     <script>
         setInterval(UserTrack, 10000);

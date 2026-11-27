@@ -1,4 +1,4 @@
-var currentlyOpenSidebar = "";
+﻿var currentlyOpenSidebar = "";
 var currentlyOpenSubSidebar = "";
 var callerSidebar = "";
 var AppNotifyTimer = "";
@@ -19,50 +19,34 @@ function showExternalMenu(caller_id, menu_name) {
 }
 
 function ControlButton() {
-    if (callerSidebar != "") {
-        controller.open(callerSidebar);
-        currentlyOpenSidebar = callerSidebar;
-        switch (sbRefresh) {
-            case "WhatEver":
-                break;
-        }
+    const activeSidebar = controller.getActiveSlidebar();
+
+    if (!activeSidebar) {
+        currentlyOpenSidebar = "";
         callerSidebar = "";
-    }
-    else {
-        switch (currentlyOpenSidebar) {
-            case "MahWorld":
-                controller.close("MahWorld");
-                currentlyOpenSidebar = "";
-                break;
-            case "MainSb":
-                controller.close("MainSb");
-                currentlyOpenSidebar = "";
-                break;
-            case "SubMenu":
-                controller.open("MainSb");
-                currentlyOpenSidebar = "MainSb";
-                clearContent('SubMenuContent');
-            case "SubMenuDialog":
-                controller.open("SubMenu");
-                currentlyOpenSidebar = "SubMenu";
-                clearContent('SubMenuDialogContent');
 
-
-
-                break;
-
-            case "":
-                // controller.open('msngr');
-                //   currentlyOpenSidebar = 'msngr';
-                break;
-
-
-
+        const topBar = document.getElementById("SiteTopBar");
+        if (topBar && document.querySelector("#MainBodyContent #CalcItemCostForm")) {
+            location.assign(topBar.dataset.homeUrl);
         }
+        return;
     }
 
+    const parentSidebar = callerSidebar || {
+        SubMenu: "MainSb",
+        SubMenuDialog: "SubMenu"
+    }[activeSidebar];
 
+    callerSidebar = "";
 
+    if (parentSidebar && parentSidebar !== activeSidebar) {
+        controller.open(parentSidebar);
+        currentlyOpenSidebar = parentSidebar;
+        return;
+    }
+
+    controller.close(activeSidebar);
+    currentlyOpenSidebar = "";
 }
 
 function AppNotify(n_id, ret_containter, stop_token, ref_rate) {
@@ -555,16 +539,19 @@ function PageLoad(thePage) {
     console.log(thePage);
     switch (thePage) {
         case "CHECKOUT":
-            console.log('CLICK PAGELOAD');
-            AjaxUpdate("Checkout", "MainBodyContent", "MainLoader");
-            break;
+        case "CART":
         case "ORDER":
         case "ORDERS":
-            AjaxUpdate("Order","MainBodyContent","MainLoader");
-            break;
+            var action = thePage === "CHECKOUT" ? "Checkout" : thePage === "CART" ? "Cart" : "Order";
+            var storefront = document.getElementById("StorefrontSbContent");
 
-        case "CART":
-            AjaxUpdate("Cart","MainBodyContent","MainLoader");
+            if (storefront && controller.getActiveSlidebar() === "StorefrontSb") {
+                AjaxUpdate(action, storefront.id, "StorefrontSbLoader");
+            } else if (storefront && document.getElementById("AbuHomeScreen")) {
+                sbload("StorefrontSb", "Scripts/AjaxHandler?theAction=" + action);
+            } else {
+                AjaxUpdate(action, "MainBodyContent", "MainLoader");
+            }
             break;
 
          case "ORDERENGLISH":
@@ -784,3 +771,4 @@ function CartChangeQuan(theAction) {
     TotalPotentGramdisplayElement.innerHTML = formatGrams(new_total_potent_gram);
     TotalMixtureGramdisplayElement.innerHTML = formatGrams(new_total_mixture_gram);
 }
+

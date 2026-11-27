@@ -65,8 +65,9 @@ html, body {
 
 [off-canvas*=top] {
 	width: 100%;
-	height: 255px;
-	top: 0;
+	height: 100%;
+	bottom: 0;
+	right: 0;
 }
 
 [off-canvas*=right] {
@@ -85,10 +86,10 @@ html, body {
 }
 
 [off-canvas*=left] {
-	width: 25%;
+	width: 100%;
 	height: 100%;
-	top: 90px;
-	left: 0;
+	bottom: 0;
+	right: 0;
 }
 
 [off-canvas*=reveal] {
