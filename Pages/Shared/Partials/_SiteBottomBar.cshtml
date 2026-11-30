@@ -1,11 +1,19 @@
-﻿<nav id="SiteBottomBar" class="siteBottomBar" dir="rtl" aria-label="פעולות בחנות">
+<nav id="SiteBottomBar" class="siteBottomBar" dir="rtl" aria-label="פעולות בחנות">
     <div id="SiteBottomBarStandard" class="siteBottomBarInner">
         <button id="SiteBottomBarMember" class="siteBottomBarShortcut" type="button" aria-label="אזור אישי"></button>
         <button id="SiteBottomBarFaq" class="siteBottomBarShortcut" type="button" aria-label="שאלות נפוצות"></button>
         <button id="SiteBottomBarAction" class="siteBottomBarAction" type="button">
             <span id="SiteBottomBarActionLabel">הזמנה חדשה</span>
+            <span id="SiteBottomBarCartSummary" hidden></span>
         </button>
     </div>
+    <section id="CatalogBundlePanel" class="catalogBundlePanel" aria-labelledby="CatalogBundlePanelTitle" hidden>
+        <header class="catalogBundleHeader">
+            <strong id="CatalogBundlePanelTitle">בחירת מוצרים לחבילה</strong>
+            <button id="CatalogBundleClose" type="button" aria-label="סגירת בחירת מוצרים">×</button>
+        </header>
+        <div id="CatalogBundleContent"></div>
+    </section>
 </nav>
 
 <style>
@@ -76,4 +84,80 @@
         outline-offset: 2px;
     }
 
+
+    #SiteBottomBarCartSummary { font-size: 14px; font-weight: 600; }
+    #SiteBottomBarStandard[hidden], #CatalogBundlePanel[hidden] { display: none; }
+
+    .catalogBundlePanel {
+        position: absolute;
+        inset-inline: 12px;
+        bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+        max-width: 576px;
+        max-height: min(75vh, 680px);
+        margin-inline: auto;
+        display: flex;
+        flex-direction: column;
+        padding: 8px;
+        border-radius: 20px;
+        background: var(--green, #104b3c);
+        color: #fff;
+        box-shadow: 0 4px 22px #0004;
+        pointer-events: auto;
+        animation: catalogBundleEnter 180ms ease-out;
+    }
+
+    .catalogBundleHeader, .catalogBundleChoice {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+    }
+
+    .catalogBundleHeader { padding: 0 8px 8px; }
+    .catalogBundleHeader button, .catalogBundleSubmit {
+        border: 0;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+    }
+
+    .catalogBundleHeader button { min-width: 44px; min-height: 44px; font-size: 24px; }
+    #CatalogBundleContent, .catalogBundleForm { display: flex; flex-direction: column; min-height: 0; }
+    .catalogBundleBody {
+        min-height: 0;
+        overflow: auto;
+        overscroll-behavior: contain;
+        background: #fff;
+        color: var(--green, #104b3c);
+        padding: 14px;
+        border-radius: 12px;
+    }
+
+    .catalogBundleBody h2 { margin: 0 0 12px; font-size: 19px; }
+    .catalogBundleBody fieldset { border: 0; margin: 0 0 12px; padding: 0; min-width: 0; }
+    .catalogBundleBody legend { font-weight: 700; margin-bottom: 6px; }
+    .catalogBundleChoice {
+        justify-content: flex-start;
+        padding: 8px;
+        margin-bottom: 4px;
+        min-height: 44px;
+        border-radius: 6px;
+        background: #ede7d5;
+        cursor: pointer;
+    }
+
+    .catalogBundleSubmit { min-height: 52px; width: 100%; padding: 8px; }
+    .catalogBundleSubmit bdi { display: block; }
+    .catalogBundleSubmit:disabled { opacity: .6; }
+
+    @@keyframes catalogBundleEnter {
+        from { transform: translateY(18px); opacity: 0; }
+        to { transform: translateY(0); opacity: 1; }
+    }
+
+    @@media (prefers-reduced-motion: reduce) {
+        .catalogBundlePanel { animation: none; }
+    }
 </style>

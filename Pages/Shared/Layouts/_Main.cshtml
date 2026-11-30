@@ -34,6 +34,8 @@
     <link rel="stylesheet" href="~/Css/style_sb.css">
     <link rel="stylesheet" href="~/Css/toastify.css">
 
+    <link rel="stylesheet" href="@Url.Content("~/Css/abu-storefront.css")">
+
     @RenderSection("head", required: false)
 
 
@@ -55,7 +57,7 @@
     <script type="text/javascript" src="js/toastify.js"></script>
 
 </head>
-<body dir="rtl" style="overflow:scroll">
+<body class="abuStorefrontLayout" dir="rtl" style="overflow:scroll">
     <div style="position: fixed;display: none;z-index: 999999999999;width: 100%;height: 100%;background-color: #808080;opacity: 0.5;text-align: center;" id="MainLoader">
     </div>
 
@@ -73,9 +75,9 @@
 
 
     </div>
-    <div off-canvas="StorefrontSb bottom overlay" style="padding:0;background-color:#ede7d5;">
+    <div off-canvas="StorefrontSb bottom overlay" style="padding:0;background-color:var(--abu-page, #fff);">
         <div id="StorefrontSbLoader" role="status" aria-label="טוען"
-             style="display:none;position:absolute;inset:0;background:#ede7d5;z-index:99000;">
+             style="display:none;position:absolute;inset:0;background:var(--abu-page, #fff);z-index:99000;">
             <div class="spinner" style="text-align:center;padding:50px;">
                 <div class="bounce1"></div>
                 <div class="bounce2"></div>
@@ -85,7 +87,7 @@
         <div id="StorefrontSbContent"></div>
     </div>
 
-    <div off-canvas="MainSb bottom overlay" style="padding: 0px;background-color: #ede7d5;">
+    <div off-canvas="MainSb bottom overlay" style="padding: 0px;background-color: var(--abu-page, #fff);">
         <a name="TopMainSbMark"></a>
         <button style="font-size: 24px;position: absolute;left: 5px;border: 0;background: transparent;z-index: 99999;display: none" onclick="controller.close('MainSb')">❎</button>
 
@@ -101,7 +103,7 @@
 
     </div>
 
-    <div off-canvas="SubMenu bottom overlay" style="padding: 0px;background-color: #ede7d5;">
+    <div off-canvas="SubMenu bottom overlay" style="padding: 0px;background-color: var(--abu-page, #fff);">
         <a name="TopSubMenuMark"></a>
 
         <button style="font-size: 24px;position: absolute;left: 5px;border: 0;background: transparent;z-index: 99999;display: none" onclick="controller.close('SubMenu');">❎</button>
@@ -118,7 +120,7 @@
 
     </div>
 
-    <div off-canvas="SubMenuDialog bottom overlay" style="padding: 0px;background-color: #ede7d5;">
+    <div off-canvas="SubMenuDialog bottom overlay" style="padding: 0px;background-color: var(--abu-page, #fff);">
         <a name="TopSubMenuDialogMark"></a>
 
         <button style="font-size: 24px;position: absolute;left: 5px;border: 0;background: transparent;z-index: 99999;display: none" onclick="controller.close('SubMenuDialog');">❎</button>
@@ -135,31 +137,31 @@
 
     </div>
 
-    <div off-canvas="BottomUp bottom overlay" style="padding: 0px;background-color: #ede7d5;">
+    <div off-canvas="BottomUp bottom overlay" style="padding: 0px;background-color: var(--abu-page, #fff);">
 
-        <div style="overflow: auto;opacity: 0.7;height: 100%;background-color: #ede7d5;width: 100%;position: absolute;left: 0;right: 0;top: 0;bottom: 0;z-index: 99000;display: none;" id="BottomUpLoader">
+        <div style="overflow: auto;opacity: 0.7;height: 100%;background-color: var(--abu-page, #fff);width: 100%;position: absolute;left: 0;right: 0;top: 0;bottom: 0;z-index: 99000;display: none;" id="BottomUpLoader">
             <div class="spinner" style="text-align: center;font-size: 30px;padding: 50px;">
                 <div class="bounce1"></div>
                 <div class="bounce2"></div>
                 <div class="bounce3"></div>
             </div>
         </div>
-        <div style="width: 100%;height: 100%;padding: 0;margin: 0;background-color: #ede7d5;color: #000" id="BottomUpContent">
+        <div style="width: 100%;height: 100%;padding: 0;margin: 0;background-color: var(--abu-page, #fff);color: #000" id="BottomUpContent">
         </div>
 
     </div>
 
 
-    <div off-canvas="MainMenu bottom overlay" style="padding: 0px;background-color: #ede7d5;">
+    <div off-canvas="MainMenu bottom overlay" style="padding: 0px;background-color: var(--abu-page, #fff);">
 
-        <div style="overflow: auto;opacity: 0.7;height: 100%;background-color: #ede7d5;width: 100%;position: absolute;left: 0;right: 0;top: 0;bottom: 0;z-index: 99000;display: none;" id="MainMenuLoader">
+        <div style="overflow: auto;opacity: 0.7;height: 100%;background-color: var(--abu-page, #fff);width: 100%;position: absolute;left: 0;right: 0;top: 0;bottom: 0;z-index: 99000;display: none;" id="MainMenuLoader">
             <div class="spinner" style="text-align: center;font-size: 30px;padding: 50px;">
                 <div class="bounce1"></div>
                 <div class="bounce2"></div>
                 <div class="bounce3"></div>
             </div>
         </div>
-        <div style="width: 100%;height: 100%;padding: 0;margin: 0;background-color: #ede7d5;color: #000" id="MainMenuContent">
+        <div style="width: 100%;height: 100%;padding: 0;margin: 0;background-color: var(--abu-page, #fff);color: #000" id="MainMenuContent">
         </div>
 
     </div>

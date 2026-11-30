@@ -16,21 +16,18 @@ public static class AbuCartPricing
     public static Quote? Calculate(OrderOptionsSnapshot options, int quan, int strain, int paper, int potency, int mixture)
     {
         if (!options.QuantityOptions.TryGetValue(quan, out var quantity) ||
-            quantity is not { is_active: true, quan: int units, labor_cost: decimal laborCost, multiplier: decimal laborMultiplier } ||
+            quantity is not { is_active: true, quan: int units, labor_cost: decimal laborCost, multiplier: decimal, labor_charge: decimal laborCharge } ||
             units <= 0 ||
             !options.StrainOptions.TryGetValue(strain, out var strainOption) ||
-            strainOption is not { is_active: true, is_deleted: false, gram_cost: decimal strainCost, multiplier: decimal strainMultiplier } ||
+            strainOption is not { is_active: true, is_deleted: false, gram_cost: decimal strainCost, multiplier: decimal, gram_charge: decimal strainCharge } ||
             !options.PaperOptions.TryGetValue(paper, out var paperOption) ||
             paperOption is not { is_active: true, gram_in_unit: decimal gramsPerUnit, unit_cost: decimal } ||
             !options.PotencyOptions.TryGetValue(potency, out var potencyOption) ||
             potencyOption is not { is_active: true, potency: decimal ratio } ||
             !options.MixtureOptions.TryGetValue(mixture, out var mixtureOption) ||
-            mixtureOption is not { is_active: true, gram_cost: decimal mixtureCost, multiplier: decimal mixtureMultiplier })
+            mixtureOption is not { is_active: true, gram_cost: decimal mixtureCost, multiplier: decimal, gram_charge: decimal mixtureCharge })
             return null;
 
-        decimal laborCharge = laborCost * laborMultiplier;
-        decimal strainCharge = strainCost * strainMultiplier;
-        decimal mixtureCharge = mixtureCost * mixtureMultiplier;
         decimal totalGrams = units * gramsPerUnit;
         decimal potentGrams = totalGrams * ratio;
         decimal mixtureGrams = totalGrams - potentGrams;

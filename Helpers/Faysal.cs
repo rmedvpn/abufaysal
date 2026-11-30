@@ -1066,8 +1066,8 @@ namespace Faysal.Helpers
                     new_order_id = order.order_id;
                     foreach (var item in cart)
                     {
-                        sqlSelect = "INSERT INTO orderitems(ts,order_id,u_id,item_status,item_type,quanOfPackages,quanInPackage,quan_title,quan_labor_cost,quan_labor_multiplier,quan_labor_charge,strain_title,strain_gram_cost,strain_multiplier,strain_gram_charge,paper_title,paper_gram_in_unit,paper_nick,paper_unit_cost,mixture_title,mixture_gram_cost,mixture_multiplier,mixture_gram_charge,potency_title,potency,potency_nick,total_cost,total_price,unit_cost,unit_price,total_gram,total_potent_gram,mixture_price,potent_price,sale_price,unit_sale_price,last_activity,quan_option_id,strain_option_id,paper_option_id,mixture_potency_option_id,mixture_option_id,paper_color) ";
-                        sqlSelect += " VALUES(@0,@1,@2,@3,@4,@5,@6,@7,@8,@9,@10,@11,@12,@13,@14,@15,@16,@17,@18,@19,@20,@21,@22,@23,@24,@25,@26,@27,@28,@29,@30,@31,@32,@33,@34,@35,@36,@37,@38,@39,@40,@41,@42)";
+                        sqlSelect = "INSERT INTO orderitems(ts,order_id,u_id,item_status,item_type,quanOfPackages,quanInPackage,quan_title,quan_labor_cost,quan_labor_multiplier,quan_labor_charge,strain_title,strain_gram_cost,strain_multiplier,strain_gram_charge,paper_title,paper_gram_in_unit,paper_nick,paper_unit_cost,mixture_title,mixture_gram_cost,mixture_multiplier,mixture_gram_charge,potency_title,potency,potency_nick,total_cost,total_price,unit_cost,unit_price,total_gram,total_potent_gram,mixture_price,potent_price,sale_price,unit_sale_price,last_activity,quan_option_id,strain_option_id,paper_option_id,mixture_potency_option_id,mixture_option_id,paper_color,CatalogItemJson) ";
+                        sqlSelect += " VALUES(@0,@1,@2,@3,@4,@5,@6,@7,@8,@9,@10,@11,@12,@13,@14,@15,@16,@17,@18,@19,@20,@21,@22,@23,@24,@25,@26,@27,@28,@29,@30,@31,@32,@33,@34,@35,@36,@37,@38,@39,@40,@41,@42,@43)";
 
                         db.Execute(sqlSelect, local_time, new_order_id, u_id, item_status, item_type,
                             item.quanOfPackages, item.quanInPackage, item.quan_title, item.quan_labor_cost, item.quan_labor_multiplier, item.quan_labor_charge,
@@ -1076,7 +1076,7 @@ namespace Faysal.Helpers
                             item.mixture_title, item.mixture_gram_cost, item.mixture_multiplier, item.mixture_gram_charge,
                             item.potency_title, item.potency, item.potency_nick,
                             item.total_cost, item.total_price, item.unit_cost, item.unit_price,
-                            item.total_gram, item.total_potent_gram, item.mixture_price, item.potent_price, item.sale_price, item.unit_sale_price, local_time, item.quan_option_id, item.strain_option_id, item.paper_option_id, item.mixture_potency_option_id, item.mixture_option_id, item.paper_color
+                            item.total_gram, item.total_potent_gram, item.mixture_price, item.potent_price, item.sale_price, item.unit_sale_price, local_time, item.quan_option_id, item.strain_option_id, item.paper_option_id, item.mixture_potency_option_id, item.mixture_option_id, item.paper_color, item.CatalogItemJson
 );
                     }
 

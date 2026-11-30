@@ -18,39 +18,33 @@
 
 <input type="hidden" name="starterpage" id="starter_page" value="go_to" />
 
-<section id="AbuHomeScreen" class="wel_sec" style="text-align:center">
-    <div class="container" >
-        <center>
-            @if (u_id > 0)
-            {
-                <div class="mainGreet">
-                    שלום @member_nick
-                    <div class="LogOffBtn" onclick="AjaxActions('Logout');">התנתקות</div>
+<section id="AbuHomeScreen" class="abuHome" dir="rtl">
+    <header class="abuHomeGreeting">
+        @if (u_id > 0)
+        {
+            <strong>שלום @member_nick</strong>
+            <button type="button" onclick="AjaxActions('Logout');">התנתקות</button>
+        }
+        else
+        {
+            <strong>שלום אורח.ת!</strong>
+            <a href="@Url.Content("~/Login")">התחברות</a>
+        }
+    </header>
 
-                </div>
-            }
-            else
-            {
-                <div class="mainGreet">
-                    שלום אורח.ת!
-                    <div class="LogOffBtn" onclick="window.location.href='/Login'">התחברות</div>
-
-                </div>
-            }
-
-            <img class="logo" style="margin:5px;" src="images/newlogo.png" />
-            <div class="HomeSlogan">פייסלים פרימיום
-                <div class="HomeSubSlogan">בעבודת יד ובהתאמה אישית</div>
-            </div>
-            <img class="group" src="images/group.png" />
-            <div class="HomeSlogan2">
-                מגלגלים אורזים ושולחים
-                <div class="HomeSubSlogan2">מזמינים היום מקבלים מחר
-            </div>
-
-            </div>
-
-        </center>
+    <div class="abuHomeHero">
+        <img class="abuHomeLogo" src="@Url.Content("~/images/newlogo.png")" alt="אבו פייסל" />
+        <div>
+            <h1>פייסלים פרימיום</h1>
+            <p>בעבודת יד ובהתאמה אישית</p>
+        </div>
     </div>
 
+    <div class="abuHomeDelivery">
+        <img src="@Url.Content("~/images/group.png")" alt="100% אחריות" />
+        <div>
+            <h2>מגלגלים אורזים ושולחים</h2>
+            <p>מזמינים היום מקבלים מחר</p>
+        </div>
+    </div>
 </section>

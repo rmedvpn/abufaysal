@@ -1,0 +1,43 @@
+@page
+@using Microsoft.AspNetCore.Http
+@using Faysal.Helpers
+@inject IHttpContextAccessor HttpContextAccessor
+
+@{
+    Layout = null;
+    var context = HttpContextAccessor.HttpContext!;
+    context.Response.ContentType = "text/plain; charset=utf-8";
+    context.Response.Headers["Cache-Control"] = "no-store";
+    string result = "OK";
+    bool wantsJson = context.Request.Headers["Accept"] == "application/json";
+
+    if (HttpMethods.IsPost(context.Request.Method) && context.Request.HasFormContentType)
+    {
+        result = AbuCatalogCart.Add(context);
+    }
+    else if (!HttpMethods.IsGet(context.Request.Method))
+    {
+        context.Response.StatusCode = 405;
+        return;
+    }
+
+    if (result == "OK")
+    {
+        var cart = WebSecurity.CurrentUserId > 0 ? AbuCartCache.Get() : new AbuCartCache.Summary(0, 0);
+        var invariant = System.Globalization.CultureInfo.InvariantCulture;
+        context.Response.Headers["X-Abu-Cart-Count"] = cart.ItemCount.ToString(invariant);
+        context.Response.Headers["X-Abu-Cart-Total"] = cart.OrderTotal.ToString(invariant);
+        if (wantsJson)
+        {
+            context.Response.ContentType = "application/json; charset=utf-8";
+            result = System.Text.Json.JsonSerializer.Serialize(cart.CatalogQuantities);
+        }
+    }
+    await context.Response.WriteAsync(result);
+}
+
+@functions {
+    public void OnPost()
+    {
+    }
+}

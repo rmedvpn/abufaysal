@@ -1,4 +1,4 @@
-﻿const SiteTopBarIcons = {
+const SiteTopBarIcons = {
     back: '<path d="M5 12h14m-7-7 7 7-7 7"/>',
     member: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
     home: '<path d="m3 10 9-7 9 7v11H3z"/><path d="M9 21v-8h6v8"/>',
@@ -28,7 +28,7 @@ const SiteTopBarButtons = {
         }
     },
     home: { title: "דף הבית", action: function (bar) { location.assign(bar.dataset.homeUrl); } },
-    back: { title: "חזרה", action: ControlButton }
+    back: { title: "חזרה", action: function () { if (!CloseCatalogBundle()) ControlButton(); } }
 };
 
 const SiteTopBarConfig = {
@@ -92,15 +92,321 @@ function UpdateSiteTopBar(sidebar) {
     }
 }
 
+const CatalogBarCurrency = new Intl.NumberFormat("he-IL", { style: "currency", currency: "ILS" });
+const VisitedCatalogBars = new WeakSet();
+const CatalogSummaryRevisions = new WeakMap();
+let activeCatalogBar = null;
+let catalogBundlePicker = null;
+let activeCustomBuilder = null;
+let builderPriceObserver = null;
+const BuilderQuoteRequests = new WeakMap();
+const BuilderFields = ["quan", "strain", "paper", "MixturePotency", "mixture"];
+
 function UpdateSiteBottomBar(sidebar) {
+    const content = document.getElementById(sidebar ? sidebar + "Content" : "MainBodyContent");
+    const catalog = content?.querySelector('[data-order-view="catalog"]') || null;
+    const builder = content?.querySelector('[data-order-view="custom"][data-price-url]') || null;
+    if (catalogBundlePicker &&
+        (catalogBundlePicker.builder ? catalogBundlePicker.builder !== builder : catalogBundlePicker.catalog !== catalog)) {
+        CloseCatalogBundle(false);
+    }
+
+    if (activeCustomBuilder !== builder) {
+        builderPriceObserver?.disconnect();
+        activeCustomBuilder = builder;
+        if (builder) {
+            builderPriceObserver = new MutationObserver(function () {
+                if (activeCustomBuilder === builder) UpdateSiteBottomBar(controller.getActiveSlidebar());
+            });
+            builderPriceObserver.observe(builder.querySelector("#ItemCostReturnContainer"), {
+                childList: true, characterData: true, subtree: true
+            });
+        }
+    }
+
+    if (catalog && activeCatalogBar !== catalog) {
+        if (VisitedCatalogBars.has(catalog)) RefreshCatalogBar(catalog);
+        VisitedCatalogBars.add(catalog);
+    }
+    activeCatalogBar = catalog;
+
     const config = SiteBottomBarConfig[sidebar] ||
         (sidebar ? SiteBottomBarConfig.sidebar : SiteBottomBarConfig.default);
-
     const hasParent = Boolean(sidebar && SiteSidebarParents.get(sidebar));
-    document.getElementById("SiteBottomBarActionLabel").textContent = hasParent ? "חזרה" : config.title;
-    document.getElementById("SiteBottomBarAction").onclick = config.action;
-    document.getElementById("SiteBottomBarMember").hidden = !config.showShortcuts;
-    document.getElementById("SiteBottomBarFaq").hidden = !config.showShortcuts;
+    const label = document.getElementById("SiteBottomBarActionLabel");
+    const summary = document.getElementById("SiteBottomBarCartSummary");
+
+    const action = document.getElementById("SiteBottomBarAction");
+    action.disabled = false;
+
+    label.textContent = catalog ? "לסל ולתשלום" : hasParent ? "חזרה" : config.title;
+    summary.hidden = !catalog;
+    if (catalog) {
+        const count = Number(catalog.dataset.cartCount);
+        const total = CatalogBarCurrency.format(Number(catalog.dataset.cartTotal));
+        summary.textContent = (count === 1 ? "פריט אחד" : count + " פריטים") + " · " + total;
+    }
+
+    action.onclick = catalog ? () => PageLoad("CART") : config.action;
+    if (builder) {
+        const price = builder.querySelector("#CartPriceLabel");
+        const loading = builder.dataset.quoteState === "loading";
+        const failed = builder.dataset.quoteState === "error";
+        const ready = Boolean(price && !loading && !failed);
+        label.textContent = ready ? "הוספה לסל" : loading ? "מחשב מחיר…" :
+            failed ? "לחישוב מחיר מחדש" : "לקבלת מחיר, נא לבחור את כל האפשרויות";
+        summary.hidden = !ready;
+        if (ready) summary.textContent = price.textContent.trim();
+        action.disabled = !ready && !failed;
+        action.onclick = ready
+            ? () => AjaxActions("AddToCart", "", "MainLoader", "CalcItemCostForm")
+            : failed ? () => RequestBuilderQuote(builder) : null;
+    }
+    document.getElementById("SiteBottomBarMember").hidden = Boolean(catalog || builder) || !config.showShortcuts;
+    document.getElementById("SiteBottomBarFaq").hidden = Boolean(catalog || builder) || !config.showShortcuts;
+}
+
+function ApplyCatalogBarSummary(catalog, response, quantities) {
+    const count = response.headers.get("X-Abu-Cart-Count");
+    const total = response.headers.get("X-Abu-Cart-Total");
+    if (count === null || total === null || !Number.isFinite(Number(count)) || !Number.isFinite(Number(total))) return;
+
+    catalog.dataset.cartCount = count;
+    catalog.dataset.cartTotal = total;
+    CatalogSummaryRevisions.set(catalog, (CatalogSummaryRevisions.get(catalog) || 0) + 1);
+
+    for (const label of catalog.querySelectorAll("[data-catalog-quantity]")) {
+        const quantity = quantities?.[label.dataset.catalogQuantity] ?? 0;
+        label.textContent = "בסל: " + quantity;
+    }
+    if (catalog === activeCatalogBar) UpdateSiteBottomBar(controller.getActiveSlidebar());
+}
+
+async function RefreshCatalogBar(catalog) {
+    const revision = CatalogSummaryRevisions.get(catalog);
+    try {
+        const response = await fetch(catalog.dataset.catalogCartUrl, {
+            cache: "no-store",
+            headers: { Accept: "application/json" }
+        });
+        if (!response.ok || !response.headers.get("Content-Type")?.includes("application/json")) return;
+
+        const quantities = await response.json();
+        if (catalog === activeCatalogBar && revision === CatalogSummaryRevisions.get(catalog)) {
+            ApplyCatalogBarSummary(catalog, response, quantities);
+        }
+    } catch {
+        // Keep the current total when a background refresh fails.
+    }
+}
+
+async function OpenCatalogBundle(trigger) {
+    const catalog = trigger.closest('[data-order-view="catalog"]');
+    if (!catalog || !trigger.dataset.url) return;
+
+    CloseCatalogBundle(false);
+    const picker = { catalog, trigger, request: new AbortController() };
+    catalogBundlePicker = picker;
+
+    const panel = document.getElementById("CatalogBundlePanel");
+    const content = document.getElementById("CatalogBundleContent");
+    document.getElementById("CatalogBundlePanelTitle").textContent = "בחירת מוצרים לחבילה";
+    const status = document.createElement("div");
+    status.className = "catalogBundleBody";
+    status.setAttribute("role", "status");
+    status.textContent = "טוען…";
+    content.replaceChildren(status);
+    document.getElementById("SiteBottomBarStandard").hidden = true;
+    panel.hidden = false;
+    document.getElementById("CatalogBundleClose").focus({ preventScroll: true });
+
+    try {
+        const response = await fetch(trigger.dataset.url, {
+            signal: picker.request.signal,
+            headers: { "X-Requested-With": "XMLHttpRequest" }
+        });
+        if (!response.ok) throw new Error("Bundle could not load.");
+        const html = await response.text();
+        if (catalogBundlePicker === picker) content.innerHTML = html;
+    } catch {
+        if (catalogBundlePicker === picker) status.textContent = "לא ניתן לטעון את החבילה. נא לנסות שוב.";
+    }
+}
+
+function CloseCatalogBundle(restoreFocus = true) {
+    if (!catalogBundlePicker) return false;
+
+    const picker = catalogBundlePicker;
+    catalogBundlePicker = null;
+    picker.request?.abort();
+    if (picker.builder) picker.trigger.setAttribute("aria-expanded", "false");
+    document.getElementById("CatalogBundlePanel").hidden = true;
+    document.getElementById("CatalogBundleContent").replaceChildren();
+    document.getElementById("SiteBottomBarStandard").hidden = false;
+    if (restoreFocus && picker.trigger.isConnected) picker.trigger.focus({ preventScroll: true });
+    return true;
+}
+
+async function SubmitCatalogBarItem(form) {
+    const bundle = form.dataset.catalogBundle === "true";
+    const picker = bundle ? catalogBundlePicker : null;
+    const catalog = bundle ? picker?.catalog : form.closest('[data-order-view="catalog"]');
+    const button = form.querySelector('button[type="submit"]');
+    if (!catalog || button.disabled) return;
+    const status = form.querySelector("[data-catalog-status]");
+    const data = new FormData(form);
+
+    for (const slot of form.querySelectorAll("[data-bundle-slot]")) {
+        const choice = slot.querySelector("input:checked");
+        if (!choice) return;
+        data.delete(choice.name);
+        data.append("productIds", choice.value);
+    }
+
+    button.disabled = true;
+    status.textContent = "";
+    try {
+        const response = await fetch(form.action, {
+            method: "POST",
+            body: data,
+            headers: { "X-Requested-With": "XMLHttpRequest", Accept: "application/json" }
+        });
+        if (!response.ok) throw new Error("Catalog add failed.");
+
+        const result = (await response.text()).trim();
+        if (result.startsWith("!$!")) {
+            status.textContent = result.slice(3);
+            return;
+        }
+        if (!response.headers.get("Content-Type")?.includes("application/json")) {
+            throw new Error("Unexpected catalog response.");
+        }
+
+        ApplyCatalogBarSummary(catalog, response, JSON.parse(result));
+        if (picker && catalogBundlePicker === picker) CloseCatalogBundle();
+        Notify("הפריט נוסף לסל", 1);
+    } catch {
+        status.textContent = "לא התקבל אישור מהשרת. בדקו את הסל לפני ניסיון נוסף.";
+    } finally {
+        button.disabled = false;
+    }
+}
+
+function OpenBuilderPicker(trigger) {
+    const builder = trigger.closest('[data-order-view="custom"]');
+    const key = trigger.dataset.builderKey;
+    if (!builder || !BuilderFields.includes(key)) return;
+
+    const template = builder.querySelector('[data-builder-options="' + key + '"]');
+    if (!template) return;
+
+    CloseCatalogBundle(false);
+    const picker = { builder, trigger, key };
+    catalogBundlePicker = picker;
+    trigger.setAttribute("aria-expanded", "true");
+
+    const form = builder.querySelector("#CalcItemCostForm");
+    const body = document.createElement("div");
+    body.className = "catalogBundleBody abuBuilderPickerBody";
+    body.appendChild(template.content.cloneNode(true));
+    const selected = form.elements.namedItem(key).value;
+
+    for (const button of body.querySelectorAll("[data-option-id]")) {
+        button.setAttribute("aria-pressed", String(button.dataset.optionId === selected));
+    }
+    const color = body.querySelector("[data-paper-color]");
+    if (color) color.value = form.elements.namedItem("paperColor").value;
+    if (!body.querySelector("[data-option-id]")) {
+        const empty = document.createElement("p");
+        empty.textContent = "אין אפשרויות זמינות";
+        body.appendChild(empty);
+    }
+
+    body.onclick = function (event) {
+        const info = event.target.closest("[data-info-url]");
+        if (info) {
+            CloseCatalogBundle(false);
+            sbload("SubMenuDialog", info.dataset.infoUrl);
+            return;
+        }
+
+        const choice = event.target.closest("[data-option-id]");
+        if (!choice || catalogBundlePicker !== picker) return;
+
+        form.elements.namedItem(key).value = choice.dataset.optionId;
+        let title = choice.dataset.optionTitle || choice.textContent.trim();
+        if (color) {
+            const colorTitle = color.selectedOptions[0]?.dataset.colorTitle || "";
+            form.elements.namedItem("paperColor").value = color.value || "0";
+            form.elements.namedItem("paper_color").value = colorTitle;
+            if (colorTitle) title += " · " + colorTitle;
+        }
+        trigger.querySelector(".SelectedPropTitle").textContent = title;
+        CloseCatalogBundle();
+        RequestBuilderQuote(builder);
+    };
+
+    document.getElementById("CatalogBundlePanelTitle").textContent = trigger.dataset.builderTitle;
+    document.getElementById("CatalogBundleContent").replaceChildren(body);
+    document.getElementById("SiteBottomBarStandard").hidden = true;
+    document.getElementById("CatalogBundlePanel").hidden = false;
+    document.getElementById("CatalogBundleClose").focus({ preventScroll: true });
+}
+
+async function RequestBuilderQuote(builder) {
+    BuilderQuoteRequests.get(builder)?.abort();
+    BuilderQuoteRequests.delete(builder);
+
+    const form = builder.querySelector("#CalcItemCostForm");
+    const result = builder.querySelector("#ItemCostReturnContainer");
+    builder.querySelector("#AddToCartErr").style.display = "none";
+    result.replaceChildren();
+
+    if (!BuilderFields.every(key => Number(form.elements.namedItem(key).value) > 0)) {
+        delete builder.dataset.quoteState;
+        UpdateSiteBottomBar(controller.getActiveSlidebar());
+        return;
+    }
+
+    const request = new AbortController();
+    BuilderQuoteRequests.set(builder, request);
+    builder.dataset.quoteState = "loading";
+    UpdateSiteBottomBar(controller.getActiveSlidebar());
+
+    try {
+        const data = new FormData(form);
+        data.set("theAction", "CalcItemCost");
+        data.set("param1", form.id);
+        data.set("param2", builder.querySelector("#cartItemsCnt").value);
+
+        const response = await fetch(builder.dataset.priceUrl, {
+            method: "POST", body: data, signal: request.signal,
+            headers: { "X-Requested-With": "XMLHttpRequest" }
+        });
+        const html = await response.text();
+        if (BuilderQuoteRequests.get(builder) !== request || !builder.isConnected) return;
+        if (!response.ok) throw new Error("Could not calculate price.");
+
+        const fragment = document.createElement("template");
+        fragment.innerHTML = html;
+        if (!fragment.content.querySelector("#CartPriceLabel")) {
+            throw new Error("No price was returned.");
+        }
+
+        result.replaceChildren(fragment.content);
+        delete builder.dataset.quoteState;
+    } catch {
+        if (BuilderQuoteRequests.get(builder) !== request || !builder.isConnected) return;
+        builder.dataset.quoteState = "error";
+        result.textContent = "לא התקבל מחיר. אפשר לשנות בחירה או לנסות שוב.";
+    } finally {
+        if (BuilderQuoteRequests.get(builder) === request) {
+            BuilderQuoteRequests.delete(builder);
+            if (builder.isConnected && activeCustomBuilder === builder) {
+                UpdateSiteBottomBar(controller.getActiveSlidebar());
+            }
+        }
+    }
 }
 
 function InitSiteBars() {
@@ -112,6 +418,10 @@ function InitSiteBars() {
     faq.innerHTML = SiteTopBarSvg("faq");
     member.onclick = function () { SiteTopBarButtons.member.action(topBar); };
     faq.onclick = function () { sbload("BottomUp", "Caller?p1=FAQ"); };
+    document.getElementById("CatalogBundleClose").onclick = function () { CloseCatalogBundle(); };
+    document.addEventListener("keydown", function (event) {
+        if (event.key === "Escape" && CloseCatalogBundle()) event.preventDefault();
+    });
 
     function refresh(sidebar) {
         document.body.classList.toggle("siteBarSidebarOpen", Boolean(sidebar));

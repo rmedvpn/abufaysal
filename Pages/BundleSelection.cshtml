@@ -1,0 +1,52 @@
+@page
+@using Microsoft.AspNetCore.Http
+@using Faysal.Helpers
+@inject IHttpContextAccessor HttpContextAccessor
+
+@{
+    Layout = null;
+    var context = HttpContextAccessor.HttpContext!;
+    int.TryParse(context.Request.Query["id"], out int id);
+    var bundle = AbuCatalogCart.GetBundle(id);
+    var culture = System.Globalization.CultureInfo.GetCultureInfo("he-IL");
+    var addToCartUrl = Url.Page("/CatalogCart");
+}
+
+@if (bundle == null)
+{
+    <div class="catalogBundleBody" role="status">החבילה אינה זמינה כרגע.</div>
+}
+else
+{
+    <form class="catalogBundleForm" action="@addToCartUrl" method="post" data-catalog-bundle="true" onsubmit="event.preventDefault(); SubmitCatalogBarItem(this);">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="catalogKind" value="bundle" />
+        <input type="hidden" name="catalogId" value="@bundle.Id" />
+
+        <div class="catalogBundleBody">
+            <h2>@bundle.Title</h2>
+            @for (int i = 0; i < bundle.Slots.Count; i++)
+            {
+                var slotName = $"bundleSlot{i}";
+                var slot = bundle.Slots[i];
+                <fieldset data-bundle-slot>
+                    <legend>בחירה @(i + 1)</legend>
+                    @for (int j = 0; j < slot.Count; j++)
+                    {
+                        var choice = slot[j];
+                        <label class="catalogBundleChoice">
+                            <input type="radio" name="@slotName" value="@choice.Id" checked="@(j == 0)" required />
+                            <span>@choice.Title</span>
+                        </label>
+                    }
+                </fieldset>
+            }
+            <div role="status" data-catalog-status></div>
+        </div>
+
+        <button class="catalogBundleSubmit" type="submit">
+            הוספה לסל
+            <bdi>@bundle.Price.ToString("C", culture)</bdi>
+        </button>
+    </form>
+}
