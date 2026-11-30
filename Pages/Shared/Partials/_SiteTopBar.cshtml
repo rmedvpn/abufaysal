@@ -1,4 +1,4 @@
-<div id="TopActionBar">
+﻿<div id="TopActionBar">
     <nav id="SiteTopBar" class="siteTopBar" dir="rtl" aria-label="ניווט ראשי"
          data-signed-in="@(User.Identity?.IsAuthenticated == true ? "true" : "false")"
          data-home-url="@Url.Content("~/")" data-login-url="@Url.Content("~/Login")">
@@ -13,6 +13,12 @@
 <style>
     :root {
         --site-top-bar-space: calc(64px + env(safe-area-inset-top, 0px));
+    }
+
+    #TopActionBar,
+    #SiteTopBar,
+    #SiteTopBar .siteTopBarInner {
+        background: transparent !important;
     }
 
     .siteTopBar {

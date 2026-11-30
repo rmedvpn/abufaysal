@@ -1,4 +1,4 @@
-﻿var currentlyOpenSidebar = "";
+var currentlyOpenSidebar = "";
 var sbRefresh = "";
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -235,99 +235,88 @@ function reOpenSideBar(sbElem){
         setTimeout(function () { controller.open(sbElem); currentlyOpenSidebar = sbElem;}, 500);
 
 }
-function sbload(sideBar, url, loader_element, form_name, open_after_load){
-    loader_element = loader_element || sideBar + "Loader";
-    form_name = form_name || "";
-    open_after_load = open_after_load || false;
+const SiteSidebarParents = new Map();
+const SiteSidebarRequests = new Map();
 
-    var content_container = sideBar + "Content";
+function OpenSiteSidebar(sidebar) {
+    const active = controller.getActiveSlidebar();
+    if (active === sidebar) return;
 
-    console.log(sideBar);
-    console.log(content_container);
-    if (document.getElementById(content_container)) {
-        document.getElementById(content_container).innerHTML = "";
-
+    const ancestors = GetSiteSidebarPath(active);
+    if (!ancestors.includes(sidebar)) {
+        SiteSidebarParents.set(sidebar, active || "");
     }
-    
+    controller.open(sidebar);
+    currentlyOpenSidebar = sidebar;
+}
+
+function GetSiteSidebarPath(sidebar) {
+    const path = [];
+    while (sidebar && !path.includes(sidebar)) {
+        path.push(sidebar);
+        sidebar = SiteSidebarParents.get(sidebar);
+    }
+    return path;
+}
+
+function CancelSiteSidebarRequest(sidebar) {
+    const request = SiteSidebarRequests.get(sidebar);
+    if (!request) return;
+
+    SiteSidebarRequests.delete(sidebar);
+    if (request.loader) request.loader.style.display = "none";
+    request.xhr.abort();
+}
+
+function sbload(sideBar, url, loader_element, form_name, open_after_load) {
+    const content = document.getElementById(sideBar + "Content");
+    if (!content) return;
+
+    const loader = document.getElementById(loader_element || sideBar + "Loader");
+    const form = form_name && document.getElementById(form_name);
+    const origin = controller.getActiveSlidebar();
+    const xhr = new XMLHttpRequest();
+
+    CancelSiteSidebarRequest(sideBar);
+    SiteSidebarRequests.set(sideBar, { xhr, loader });
+
     if (!open_after_load) {
-        if (currentlyOpenSidebar == sideBar) {
-            reOpenSideBar(sideBar);
-        }
-        else {
-            controller.open(sideBar);
-        }
-        currentlyOpenSidebar = sideBar;
+        if (origin !== sideBar) content.replaceChildren();
+        OpenSiteSidebar(sideBar);
     }
+    if (loader) loader.style.display = "block";
 
+    xhr.onloadend = function () {
+        if (SiteSidebarRequests.get(sideBar)?.xhr !== xhr) return;
 
-    if(document.getElementById(loader_element)){
-        showElement(loader_element);    
-    }
+        SiteSidebarRequests.delete(sideBar);
+        if (loader) loader.style.display = "none";
 
-    var formData = new FormData();
-    if(form_name!=""){
-        if(document.getElementById(form_name)){
-            var form = document.getElementById(form_name);
-            formData = new FormData(form);
-            console.log("form aqq: " + form)
+        const active = controller.getActiveSlidebar();
+        if (open_after_load ? active !== origin : active !== sideBar && currentlyOpenSidebar !== sideBar)
+            return;
+
+        if (xhr.status !== 200) {
+            Notify("לא ניתן לטעון את העמוד. נא לנסות שוב.", 3);
+            return;
         }
-    }
-        var xmlhttp = new XMLHttpRequest();
-        xmlhttp.onreadystatechange = function () {
-            if (this.readyState == 4 && this.status == 200) {
-                var theRespone = this.responseText;
-                console.log(theRespone);
-                if (theRespone.startsWith("!$!")) {
-                    console.log("AAAAAA");
-                    let errMsgElement = "ErrorMsgDiv";
-                    if (document.getElementById(errMsgElement)) {
-                        document.getElementById(errMsgElement).innerHTML = theRespone.replace("!$!", "");
-                    }
-                    else {
-                        Notify(theRespone.replace("!$!", ""), 3);
-                    }
-                    
 
-                }
-                else {
-                    console.log("EEEEEEEE");
-                    console.log("content_container: " + content_container);
-                    document.getElementById(content_container).innerHTML = this.responseText;
-                    if (open_after_load) {
-                        console.log("BBBBBBB");
-                        if (currentlyOpenSidebar == sideBar) {
-                            reOpenSideBar(sideBar);
-                            console.log("CCCCCCCCCCCCCC");
-                        }
-                        else {
-                            console.log("DDDDDDDDDDDD");
-                            controller.open(sideBar);
-                        }
-                        currentlyOpenSidebar = sideBar;
-                    }
-                }
-                if(document.getElementById(loader_element)){
-                    hideElement(loader_element);    
-                   
-                }
-                //console.log(this.responseText);
-           // location.hash = "#Top" + sideBar + "Mark";
-
+        if (xhr.responseText.startsWith("!$!")) {
+            const errorMessage = xhr.responseText.slice(3);
+            const errorContainer = document.getElementById("ErrorMsgDiv");
+            if (errorContainer) errorContainer.innerHTML = errorMessage;
+            else Notify(errorMessage, 3);
+            return;
         }
+
+        content.innerHTML = xhr.responseText;
+        content.scrollTop = 0;
+        if (open_after_load) OpenSiteSidebar(sideBar);
     };
 
-    
-    if (form_name != "") {
-        xmlhttp.open("POST", url, true);
-        xmlhttp.setRequestHeader("X-Requested-With", "XMLHttpRequest");
-        xmlhttp.send(formData);
-    } else {
-        xmlhttp.open("GET", url, true);
-        xmlhttp.setRequestHeader("X-Requested-With", "XMLHttpRequest");
-        xmlhttp.send();
-    }
-    
-
+    xhr.open(form_name ? "POST" : "GET", url, true);
+    xhr.setRequestHeader("X-Requested-With", "XMLHttpRequest");
+    xhr.send(form_name ? (form ? new FormData(form) : new FormData()) : null);
 }
 
     function FixAccordion(elem){

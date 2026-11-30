@@ -1,4 +1,4 @@
-﻿var currentlyOpenSidebar = "";
+var currentlyOpenSidebar = "";
 var currentlyOpenSubSidebar = "";
 var callerSidebar = "";
 var AppNotifyTimer = "";
@@ -26,20 +26,20 @@ function ControlButton() {
         callerSidebar = "";
 
         const topBar = document.getElementById("SiteTopBar");
-        if (topBar && document.querySelector("#MainBodyContent #CalcItemCostForm")) {
+        if (topBar && document.querySelector("#MainBodyContent [data-order-view]")) {
             location.assign(topBar.dataset.homeUrl);
         }
         return;
     }
 
-    const parentSidebar = callerSidebar || {
-        SubMenu: "MainSb",
-        SubMenuDialog: "SubMenu"
-    }[activeSidebar];
-
+    const parentSidebar = SiteSidebarParents.has(activeSidebar)
+        ? SiteSidebarParents.get(activeSidebar)
+        : callerSidebar;
     callerSidebar = "";
 
-    if (parentSidebar && parentSidebar !== activeSidebar) {
+    CancelSiteSidebarRequest(activeSidebar);
+    if (parentSidebar && parentSidebar !== activeSidebar &&
+        document.getElementById(parentSidebar + "Content")) {
         controller.open(parentSidebar);
         currentlyOpenSidebar = parentSidebar;
         return;
@@ -231,7 +231,7 @@ function AjaxActions(field, value, loader_element, param1, param2, param3, param
 
                     }
                     else {
-                        sbload('SubMenu', 'OrderReview', '', 'CalcItemCostForm');
+                        sbload(GetStorefrontChildSidebar() || 'SubMenu', 'OrderReview', '', 'CalcItemCostForm');
 
                     }
 
@@ -240,7 +240,7 @@ function AjaxActions(field, value, loader_element, param1, param2, param3, param
 
                 case "PlaceOrder":
                     if (!theRes.startsWith("!$!")) {
-                        sbload('SubMenu', 'OrderThankYou', '', 'CalcItemCostForm');
+                        sbload(GetStorefrontChildSidebar() || 'SubMenu', 'OrderThankYou', '', 'CalcItemCostForm');
 
                     }
                     else {
@@ -533,6 +533,16 @@ function MiscActions(theAction, param1) {
 
 }
 
+function GetStorefrontChildSidebar() {
+    const path = GetSiteSidebarPath(controller.getActiveSlidebar());
+    const isOrderFlow = path.some(sidebar =>
+        document.getElementById(sidebar + "Content")?.querySelector("[data-order-view]"));
+
+    if (!isOrderFlow) return "";
+    return ["SubMenu", "SubMenuDialog", "BottomUp", "MainSb", "MainMenu"]
+        .find(sidebar => !path.includes(sidebar) && document.getElementById(sidebar + "Content")) || "";
+}
+
 function PageLoad(thePage) {
     thePage = thePage || "";
     console.log("start");
@@ -543,12 +553,33 @@ function PageLoad(thePage) {
         case "ORDER":
         case "ORDERS":
             var action = thePage === "CHECKOUT" ? "Checkout" : thePage === "CART" ? "Cart" : "Order";
-            var storefront = document.getElementById("StorefrontSbContent");
+            const active = controller.getActiveSlidebar();
+            const path = GetSiteSidebarPath(active);
+            const catalogSidebar = path.find(sidebar =>
+                document.getElementById(sidebar + "Content")?.querySelector('[data-order-view="catalog"]'));
+            const storefront = document.getElementById("StorefrontSbContent");
+            const url = "Scripts/AjaxHandler?theAction=" + action;
+            const nextSidebar = action === "Order" ? "" : GetStorefrontChildSidebar();
 
-            if (storefront && controller.getActiveSlidebar() === "StorefrontSb") {
+            if (catalogSidebar && active !== catalogSidebar && action === "Order") {
+                for (const sidebar of path.slice(0, path.indexOf(catalogSidebar))) {
+                    CancelSiteSidebarRequest(sidebar);
+                }
+                controller.open(catalogSidebar);
+                currentlyOpenSidebar = catalogSidebar;
+            } else if (!catalogSidebar && action === "Order" && active &&
+                document.querySelector('#MainBodyContent [data-order-view="catalog"]') &&
+                path.some(sidebar => document.getElementById(sidebar + "Content")
+                    ?.querySelector('[data-order-view="custom"]'))) {
+                CancelSiteSidebarRequest(active);
+                controller.close(active);
+                currentlyOpenSidebar = "";
+            } else if (nextSidebar) {
+                sbload(nextSidebar, url);
+            } else if (storefront && active === "StorefrontSb") {
                 AjaxUpdate(action, storefront.id, "StorefrontSbLoader");
             } else if (storefront && document.getElementById("AbuHomeScreen")) {
-                sbload("StorefrontSb", "Scripts/AjaxHandler?theAction=" + action);
+                sbload("StorefrontSb", url);
             } else {
                 AjaxUpdate(action, "MainBodyContent", "MainLoader");
             }

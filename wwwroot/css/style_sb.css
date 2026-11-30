@@ -6,3 +6,19 @@
 [class*=js-] {
     cursor: pointer;
 }
+
+/* The order logo is part of the page and scrolls with it. */
+.orderPageLogo {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 10px 0;
+}
+
+    .orderPageLogo img {
+        display: block;
+        width: 112px;
+        max-width: 40%;
+        height: 58px;
+        object-fit: contain;
+    }

@@ -696,6 +696,16 @@ namespace Faysal.Helpers
 
         public static void CartReCalculate(HttpContext context,int cart_id = 0)
         {
+            int userId = WebSecurity.CurrentUserId;
+            lock (AbuCartCache.Gate(userId))
+            {
+                AbuCartCache.Invalidate(userId);
+                CartReCalculateCore(context, cart_id);
+            }
+        }
+
+        private static void CartReCalculateCore(HttpContext context, int cart_id)
+        {
             var Request = context.Request;
             var culture = new System.Globalization.CultureInfo("he-IL");
 
@@ -792,148 +802,50 @@ namespace Faysal.Helpers
 
         public static string AddToCart(HttpContext context)
         {
-            System.Globalization.CultureInfo culture = new System.Globalization.CultureInfo("he-IL");
-            string sessionId = context.Session.Id;
-            int u_id = WebSecurity.CurrentUserId;
-            DateTime local_time = AppFunctions.LocalTime();
-            string theHtmlOutput = "";
-            var db = Database.Open("faysal");
-            string sqlSelect = "";
+            int.TryParse(Param(context, "quan"), out int quantity);
+            int.TryParse(Param(context, "strain"), out int strain);
+            int.TryParse(Param(context, "paper"), out int paper);
+            int.TryParse(Param(context, "MixturePotency"), out int potency);
+            int.TryParse(Param(context, "mixture"), out int mixture);
 
-            int quan = 0; try { quan = Convert.ToInt32(Param(context, "quan")); } catch { }
-            int strain = 0; try { strain = Convert.ToInt32(Param(context, "strain")); } catch { }
-            int paper = 0; try { paper = Convert.ToInt32(Param(context, "paper")); } catch { }
-            int MixturePotency = 0; try { MixturePotency = Convert.ToInt32(Param(context, "MixturePotency")); } catch { }
-            int Mixture = 0; try { Mixture = Convert.ToInt32(Param(context, "Mixture")); } catch { }
-            int quanOfPackages = 1; try { quanOfPackages = Convert.ToInt32(Param(context, "quanOfPackages")); } catch { }
-            int paper_color = 1; try { paper_color = Convert.ToInt32(Param(context, "paperColor")); } catch { }
+            string errors = "";
+            if (quantity <= 0) errors += "נא להזין כמות מבוקשת!<br>";
+            if (strain <= 0) errors += "נא לבחור את הזן המבוקש!<br>";
+            if (paper <= 0) errors += "נא לבחור את הגודל המבוקש!<br>";
+            if (potency <= 0) errors += "נא לבחור את המינון המבוקש!<br>";
+            if (mixture <= 0) errors += "נא לבחור את התערובת המבוקשת!<br>";
 
-            string retTxtHtml = "";
-            if (quan == 0) retTxtHtml += "נא להזין כמות מבוקשת!<br>";
-            if (strain == 0) retTxtHtml += "נא לבחור את הזן המבוקש!<br>";
-            if (paper == 0) retTxtHtml += "נא לבחור את הגודל המבוקש!<br>";
-            if (MixturePotency == 0) retTxtHtml += "נא לבחור את המינון המבוקש!<br>";
-            if (Mixture == 0) retTxtHtml += "נא לבחור את התערובת המבוקשת!<br>";
+            var packageValue = Param(context, "quanOfPackages");
+            int packages = 1;
+            if (!string.IsNullOrEmpty(packageValue) &&
+                (!int.TryParse(packageValue, out packages) || packages <= 0))
+                errors += "נא להזין כמות חפיסות תקינה!<br>";
 
-            int requested_quan = 0;
-            decimal quan_labor_charge = 0, quan_labor_cost = 0, quan_multiplier = 0;
-            string quan_option_title = "", paper_option_title = "", paper_nick = "", paper_nick_e = "";
-            string strain_option_title = "", mixture_potency_option_title = "", mixture_potency_option_nick = "", mixture_option_title = "";
-            string quan_option_title_e = "", paper_option_title_e = "", strain_option_title_e = "", mixture_potency_option_title_e = "", mixture_potency_option_nick_e = "", mixture_option_title_e = "";
+            if (errors.Length > 0)
+                return "!$!" + errors;
 
-            decimal gram_in_unit = 0, unit_cost = 0, paper_unit_cost = 0, gram_charge = 0;
-            decimal strain_gram_cost = 0, strain_multiplier = 0, potency = 0;
-            decimal mixture_gram_charge = 0, mixture_gram_cost = 0, mixture_multiplier = 0;
-            decimal total_potent_gram = 0, total_gram = 0, mixture_price = 0, mixture_cost = 0;
-            decimal potent_price = 0, potent_cost = 0, total_price = 0, total_cost = 0;
-            decimal sale_price = 0, unit_sale_price = 0, unit_price = 0;
-            int potent_percent = 0, mixture_percent = 0;
+            if (!int.TryParse(Param(context, "paperColor"), out int color))
+                color = 1;
 
+            var options = OrderOptionsCache.Get();
+            var quote = AbuCartPricing.Calculate(options, quantity, strain, paper, potency, mixture);
+            if (quote == null)
+                return "!$!אחת האפשרויות שנבחרו אינה זמינה. נא לבחור מחדש.";
 
-            if (retTxtHtml == "")
-            {
-
-                sqlSelect = "SELECT * FROM quanOptions WHERE id=@0";
-                var quanOptions = db.QuerySingle(sqlSelect, quan);
-                if (quanOptions != null)
-                {
-                    quan_labor_cost = quanOptions.labor_cost;
-                    quan_multiplier = quanOptions.multiplier;
-                    quan_labor_charge = quan_labor_cost * quan_multiplier;
-                    requested_quan = quanOptions.quan;
-                    quan_option_title = quanOptions.title;
-                    quan_option_title_e = quanOptions.title_e;
-                }
-
-                sqlSelect = "SELECT * FROM paperOptions WHERE id=@0";
-                var paperOptions = db.QuerySingle(sqlSelect, paper);
-                if (paperOptions != null)
-                {
-                    gram_in_unit = paperOptions.gram_in_unit;
-                    paper_unit_cost = paperOptions.unit_cost;
-                    paper_nick = paperOptions.nick;
-                    paper_nick_e = paperOptions.nick_e;
-                    paper_option_title = paperOptions.title;
-                    paper_option_title_e = paperOptions.title_e;
-                }
-
-                sqlSelect = "SELECT * FROM strainOptions WHERE id=@0";
-                var strainOptions = db.QuerySingle(sqlSelect, strain);
-                if (strainOptions != null)
-                {
-                    strain_gram_cost = strainOptions.gram_cost;
-                    strain_multiplier = strainOptions.multiplier;
-                    gram_charge = strain_gram_cost * strain_multiplier;
-                    strain_option_title = strainOptions.title;
-                    strain_option_title_e = strainOptions.title_e;
-                }
-
-                sqlSelect = "SELECT * FROM mixturePotencyOptions WHERE id=@0";
-                var mixturePotencyOptions = db.QuerySingle(sqlSelect, MixturePotency);
-                if (mixturePotencyOptions != null)
-                {
-                    potency = mixturePotencyOptions.potency;
-                    mixture_potency_option_title = mixturePotencyOptions.title;
-                    mixture_potency_option_title_e = mixturePotencyOptions.title_e;
-                    mixture_potency_option_nick = mixturePotencyOptions.nick;
-                    mixture_potency_option_nick_e = mixturePotencyOptions.nick_e;
-                }
-
-                sqlSelect = "SELECT * FROM mixtureOptions WHERE id=@0";
-                var mixtureOptions = db.QuerySingle(sqlSelect, Mixture);
-                if (mixtureOptions != null)
-                {
-                    mixture_gram_cost = mixtureOptions.gram_cost;
-                    mixture_multiplier = mixtureOptions.multiplier;
-                    mixture_gram_charge = mixture_gram_cost * mixture_multiplier;
-                    mixture_option_title = mixtureOptions.title;
-                    mixture_option_title_e = mixtureOptions.title_e;
-                }
-
-                total_gram = requested_quan * gram_in_unit;
-                total_potent_gram = total_gram * potency;
-                mixture_price = (total_gram - total_potent_gram) * mixture_gram_charge;
-                mixture_cost = (total_gram - total_potent_gram) * mixture_gram_cost;
-                potent_price = total_potent_gram * gram_charge;
-                potent_cost = total_potent_gram * strain_gram_cost;
-                total_price = potent_price + mixture_price + quan_labor_charge;
-                total_cost = potent_cost + mixture_cost + quan_labor_cost;
-                unit_cost = total_cost / requested_quan;
-                unit_price = total_price / requested_quan;
-                potent_percent = Convert.ToInt32(potency * 100);
-                mixture_percent = 100 - potent_percent;
-                sale_price = RoundUpAmount(total_price);
-                unit_sale_price = sale_price / requested_quan;
-            }
-
-            if (retTxtHtml != "")
-            {
-                theHtmlOutput = "!$!" + retTxtHtml;
-            }
-            else
-            {
-                int cart_id = 0; try { cart_id = InitCart(); } catch { }
-
-                sqlSelect = "INSERT INTO cart(ts,u_id,session_id,quanOfPackages,quanInPackage,quan_title,quan_labor_cost,quan_labor_multiplier,quan_labor_charge,strain_title,strain_gram_cost,strain_multiplier,strain_gram_charge,paper_title,paper_gram_in_unit,paper_nick,paper_unit_cost,mixture_title,mixture_gram_cost,mixture_multiplier,mixture_gram_charge,potency_title,potency,potency_nick,total_cost,total_price,unit_cost,unit_price,total_gram,total_potent_gram,mixture_price,potent_price,sale_price,unit_sale_price,last_activity,cart_id,quan_option_id,strain_option_id,paper_option_id,mixture_potency_option_id,mixture_option_id,paper_color)";
-                sqlSelect += " VALUES(@0,@1,@2,@3,@4,@5,@6,@7,@8,@9,@10,@11,@12,@13,@14,@15,@16,@17,@18,@19,@20,@21,@22,@23,@24,@25,@26,@27,@28,@29,@30,@31,@32,@33,@34,@35,@36,@37,@38,@39,@40,@41)";
-                db.Execute(sqlSelect, local_time, u_id, sessionId, quanOfPackages, requested_quan, quan_option_title, quan_labor_cost, quan_multiplier, quan_labor_charge,
-                    strain_option_title, strain_gram_cost, strain_multiplier, gram_charge,
-                    paper_option_title, gram_in_unit, paper_nick, paper_unit_cost,
-                    mixture_option_title, mixture_gram_cost, mixture_multiplier, mixture_gram_charge,
-                    mixture_potency_option_title, potency, mixture_potency_option_nick,
-                    total_cost, total_price, unit_cost, unit_price,
-                    total_gram, total_potent_gram, mixture_price, potent_price,
-                    sale_price, unit_sale_price, local_time,cart_id,quan, strain, paper, MixturePotency, Mixture, paper_color);
-
-                CartReCalculate(context);
-                theHtmlOutput = "OK";
-            }
-
-            db.Close();
-            return theHtmlOutput;
+            return AbuCartWrites.Add(context, quote, packages, color);
         }
 
         public static string CartAction(HttpContext context)
+        {
+            int userId = WebSecurity.CurrentUserId;
+            lock (AbuCartCache.Gate(userId))
+            {
+                AbuCartCache.Invalidate(userId);
+                return CartActionCore(context);
+            }
+        }
+
+        private static string CartActionCore(HttpContext context)
         {
             System.Globalization.CultureInfo culture = new System.Globalization.CultureInfo("he-IL");
             string sessionId = context.Session.Id;
@@ -948,17 +860,17 @@ namespace Faysal.Helpers
             switch (theValue)
             {
                 case "REMOVE":
-                    sqlSelect = "DELETE FROM CART WHERE serial=@0";
+                    sqlSelect = "DELETE FROM CART WHERE serial=@0 AND u_id=@1";
                     break;
                 case "ADDONE":
-                    sqlSelect = "UPDATE cart SET quanOfPackages=quanOfPackages+1 WHERE serial=@0";
+                    sqlSelect = "UPDATE cart SET quanOfPackages=quanOfPackages+1 WHERE serial=@0 AND u_id=@1";
                     break;
                 case "SUBONE":
-                    sqlSelect = "UPDATE cart SET quanOfPackages=quanOfPackages-1 WHERE serial=@0";
+                    sqlSelect = "UPDATE cart SET quanOfPackages=quanOfPackages-1 WHERE serial=@0 AND u_id=@1";
                     break;
             }
 
-            db.Execute(sqlSelect, item_serial);
+            db.Execute(sqlSelect, item_serial, u_id);
             CartReCalculate(context);
 
             sqlSelect = "SELECT top(1) serial FROM cart WHERE u_id=@0";
@@ -973,6 +885,16 @@ namespace Faysal.Helpers
         }
 
         public static string ClearCart(HttpContext context)
+        {
+            int userId = WebSecurity.CurrentUserId;
+            lock (AbuCartCache.Gate(userId))
+            {
+                AbuCartCache.Invalidate(userId);
+                return ClearCartCore(context);
+            }
+        }
+
+        private static string ClearCartCore(HttpContext context)
         {
             System.Globalization.CultureInfo culture = new System.Globalization.CultureInfo("he-IL");
             
@@ -1023,6 +945,16 @@ namespace Faysal.Helpers
         }
 
         public static string PlaceOrder(HttpContext context)
+        {
+            int userId = WebSecurity.CurrentUserId;
+            lock (AbuCartCache.Gate(userId))
+            {
+                AbuCartCache.Invalidate(userId);
+                return PlaceOrderCore(context);
+            }
+        }
+
+        private static string PlaceOrderCore(HttpContext context)
         {
             CultureInfo culture = new CultureInfo("he-IL");
             DateTime local_time = AppFunctions.LocalTime();

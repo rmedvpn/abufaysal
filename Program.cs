@@ -123,10 +123,13 @@ app.UseAuthorization();
 // Configure helpers after DI is available
 var httpContextAccessor = app.Services.GetRequiredService<IHttpContextAccessor>();
 var configuration = app.Services.GetRequiredService<IConfiguration>();
+
 Database.Configure(configuration);
 WebSecurity.Configure(httpContextAccessor, configuration);
 AppFunctions.Configure(configuration, httpContextAccessor);
 
-// Map endpoints
+ProductCatalogCache.Configure(app.Logger);
+OrderOptionsCache.Configure(app.Logger);
+
 app.MapRazorPages();
 app.Run();

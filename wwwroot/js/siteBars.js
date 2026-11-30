@@ -1,4 +1,4 @@
-const SiteTopBarIcons = {
+﻿const SiteTopBarIcons = {
     back: '<path d="M5 12h14m-7-7 7 7-7 7"/>',
     member: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
     home: '<path d="m3 10 9-7 9 7v11H3z"/><path d="M9 21v-8h6v8"/>',
@@ -49,8 +49,7 @@ const SiteBottomBarConfig = {
 };
 
 function CloseSiteBarSidebar() {
-    const sidebar = controller.getActiveSlidebar();
-    if (sidebar) controller.close(sidebar);
+    ControlButton();
 }
 
 function SiteTopBarSvg(icon) {
@@ -70,6 +69,9 @@ function UpdateSiteTopBar(sidebar) {
         view = "builder";
     }
 
+    const content = document.getElementById(sidebar ? sidebar + "Content" : "MainBodyContent");
+    const orderView = content?.querySelector("[data-order-view]");
+    if (!sidebar && orderView) view = "builder";
     const config = SiteTopBarConfig[sidebar] || SiteTopBarConfig[view];
 
     for (const position of ["Right", "Center", "Left"]) {
@@ -94,7 +96,8 @@ function UpdateSiteBottomBar(sidebar) {
     const config = SiteBottomBarConfig[sidebar] ||
         (sidebar ? SiteBottomBarConfig.sidebar : SiteBottomBarConfig.default);
 
-    document.getElementById("SiteBottomBarActionLabel").textContent = config.title;
+    const hasParent = Boolean(sidebar && SiteSidebarParents.get(sidebar));
+    document.getElementById("SiteBottomBarActionLabel").textContent = hasParent ? "חזרה" : config.title;
     document.getElementById("SiteBottomBarAction").onclick = config.action;
     document.getElementById("SiteBottomBarMember").hidden = !config.showShortcuts;
     document.getElementById("SiteBottomBarFaq").hidden = !config.showShortcuts;
@@ -116,12 +119,18 @@ function InitSiteBars() {
         UpdateSiteBottomBar(sidebar);
     }
 
-    $(controller.events).on("opening", function (event, sidebar) { refresh(sidebar); });
-    $(controller.events).on("closed", function () { refresh(controller.getActiveSlidebar()); });
-    const mainBody = document.getElementById("MainBodyContent");
-    new MutationObserver(function () {
-        UpdateSiteTopBar(controller.getActiveSlidebar());
-    }).observe(mainBody, { childList: true });
+    function updateActiveBars() {
+        refresh(controller.getActiveSlidebar());
+    }
 
-    refresh(controller.getActiveSlidebar());
+    $(controller.events).on("opening", function (event, sidebar) { refresh(sidebar); });
+    $(controller.events).on("opened closed", updateActiveBars);
+
+    const observer = new MutationObserver(updateActiveBars);
+    observer.observe(document.getElementById("MainBodyContent"), { childList: true });
+    document.querySelectorAll("[off-canvas] > [id$='Content']").forEach(function (content) {
+        observer.observe(content, { childList: true });
+    });
+
+    updateActiveBars();
 }

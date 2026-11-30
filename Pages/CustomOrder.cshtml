@@ -1,0 +1,14 @@
+﻿@page
+@attribute [Microsoft.AspNetCore.Mvc.IgnoreAntiforgeryToken]
+
+@{
+    Layout = null;
+}
+
+@await Html.PartialAsync("Shared/Partials/_CustomOrder")
+
+@functions {
+    public void OnPost()
+    {
+    }
+}

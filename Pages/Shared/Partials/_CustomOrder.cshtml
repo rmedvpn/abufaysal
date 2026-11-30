@@ -1,0 +1,433 @@
+﻿@using System
+@using System.Linq
+@using Faysal.Helpers
+
+@{
+    Layout = null;
+    var culture = new System.Globalization.CultureInfo("he-IL");
+
+    var cartSummary = AbuCartCache.Get();
+    int items_cnt = cartSummary.ItemCount;
+
+    ViewData["items_cnt"] = items_cnt;
+
+    var options = OrderOptionsCache.Get();
+
+    var mixtureOptions = options.MixtureOptions.Values
+        .Where(item => item.is_active == true)
+        .OrderBy(item => item.title, StringComparer.Create(culture, ignoreCase: true));
+
+    var mixturePotencyOptions = options.PotencyOptions.Values
+        .Where(item => item.is_active == true && item.potency.HasValue)
+        .OrderBy(item => item.id);
+
+    var paperOptions = options.PaperOptions.Values
+        .Where(item => item.is_active == true)
+        .OrderByDescending(item => item.gram_in_unit);
+
+    var paperColors = options.PaperColors.Values
+        .Where(color => color.is_active == true)
+        .OrderBy(color => color.id);
+
+    var quanOptions = options.QuantityOptions.Values
+        .Where(item => item.is_active == true)
+        .OrderBy(item => item.quan)
+        .ToList();
+
+    var strainOptions = options.StrainOptions.Values
+        .Where(item => item.is_active == true && !item.is_deleted)
+        .OrderBy(item => item.id);
+    int strainCnt = 0;
+
+
+    int quanOptionsCnt = quanOptions.Count;
+    int quanOptionsCounter = 0;
+    bool quanOptionsDispEven = true;
+    string quanOptionCurrentClass = "PropItemFull";
+    string quanOptiontitle = "";
+    if (quanOptionsCnt % 2 == 1)
+    {
+        quanOptionsDispEven = false;
+    }
+
+    int paper_icon_width = 100;
+
+}
+
+
+<section class="wel_sec" data-order-view="custom">
+    <div class="container">
+
+        <div class="B">
+            <div class="orderPageLogo">
+                <img src="@Url.Content("~/images/s_logo.png")" alt="אבו פייסל" />
+            </div>
+
+            <div class="A">
+                <form id="CalcItemCostForm">
+                    <input type="hidden" value="ver2" name="ver" />
+                    <input type="hidden" value="@items_cnt" id="cartItemsCnt" />
+                    <div class="A" style="text-align:center">
+                        <div class="OrderIntroMsg">
+                            מה מגלגלים לך היום?
+
+                      
+                        </div>
+
+                    </div>
+
+
+
+
+
+                    <div class="PropItemSelection" id="MenuSelectDiv">
+
+                        <div class="PropRow" onclick="Accordionize('Acc_quan');">
+                            <div class="PropTitle">כמות</div>
+                            <span class="ExpandMenuOption">+</span>
+                            <span id="selected_quan" class="SelectedPropTitle"></span>
+
+                        </div>
+
+                    </div>
+                    <div class="B" style="text-align:center">
+                        <div class="B" style="text-align:center">
+                            <center>
+                                <button class="accordion" id="Acc_quan" style="display:none"></button>
+
+                                <div class="panel" style="width:90%;padding:0">
+                                    <div class="PropItemQuanMenu">
+
+                                        @foreach (var item in quanOptions)
+                                        {
+                                            quanOptionsCounter++;
+
+                                            if (quanOptionsCounter == 1)
+                                            {
+                                                quanOptiontitle = item.title ?? "";
+                                            }
+
+                                            if (quanOptionsCounter > 1)
+                                            {
+                                                quanOptiontitle = "<br/>" + item.quan + " פייסלים";
+
+                                                if (quanOptionsCounter % 2 == 0)
+                                                {
+                                                    quanOptionCurrentClass = "PropItem-R";
+                                                }
+                                                else
+                                                {
+                                                    quanOptionCurrentClass = "PropItem-L";
+                                                }
+
+                                            }
+                                            if (quanOptionsCounter == quanOptionsCnt && quanOptionsDispEven)
+                                            {
+                                                quanOptionCurrentClass = "PropItemFull";
+                                                quanOptiontitle = item.title ?? "";
+                                            }
+                                            <div class="@quanOptionCurrentClass" onclick="SelectItemProp('quan', @item.id)">
+                                                <img class="quan_icon" src="~/images/quan_icon.png" />  @Html.Raw(quanOptiontitle)
+                                            </div>
+                                            <div style="display:none"><input type="hidden" id="title_for_quan_@item.id" value="@item.title" /></div>
+
+                                        }
+
+                                        <input type="hidden" id="quan" name="quan" />
+
+                                     
+                                    </div>
+
+                                </div>
+
+                            </center>
+
+                        </div>
+
+                    </div>
+
+                    <div class="OrderMakerSpacer"></div>
+
+                    <div class="PropItemSelection">
+
+                        <div class="PropRow" onclick="Accordionize('Acc_strain');">
+                            <div class="PropTitle">
+                                זן
+                            </div>
+                            <span class="ExpandMenuOption">+</span>
+                            <span id="selected_strain" class="SelectedPropTitle"></span>
+
+                        </div>
+
+                    </div>
+                    <div class="B" style="text-align:center">
+                        <div class="B" style="text-align:center">
+                            <center>
+                                <button class="accordion" id="Acc_strain" style="display:none"></button>
+                                <div class="panel" style="width:90%">
+                                    <div class="PropItemMenu">
+
+                                        @foreach (var item in strainOptions)
+                                        {
+                                            strainCnt++;
+                                            string floatDir = "right";
+                                            if (strainCnt % 2 == 0) { floatDir = "left"; }
+                                            <div class="PropItemStrain">
+                                                <div class="B" style="float:right" onclick="SelectItemProp('strain', @item.id)">
+                                                    <div class="B" style="float:right;width:80px;text-align:center">
+                                                        <img style="height: 60px;max-width: 60px;border-radius: 10px;margin: 3px;padding: 3px;" src="pImgView?strain_id=@item.id" />
+                                                    </div>
+
+                                                    <div class="PropItemStrainTitle">
+                                                        <div class="B">@item.title</div>
+                                                        <div class="PropItemStrainSubTitle" style="font-size:16px;">@item.cat_title</div>
+                                                    </div>
+
+                                                </div>
+
+                                                <div style="display:none"><input type="hidden" id="title_for_strain_@item.id" value="@item.title" /></div>
+                                                <div class="PropItemStrainBtn" onclick="sbload('SubMenuDialog','Caller?p1=StrainInfo&p2=@item.id');">?</div>
+                                            </div>
+                                        }
+                                        <input type="hidden" id="strain" name="strain" />
+
+                                   
+
+                                    </div>
+
+                                </div>
+
+                            </center>
+
+                        </div>
+
+                    </div>
+                    <div class="OrderMakerSpacer"></div>
+                    <div class="PropItemSelection">
+
+                        <div class="PropRow" onclick="Accordionize('Acc_paper');">
+                            <div class="PropTitle">נייר</div>
+                            <span class="ExpandMenuOption">+</span>
+                            <span id="selected_paper" class="SelectedPropTitle"></span>
+                        </div>
+
+                    
+                    </div>
+                    <div class="B" style="text-align:center">
+                        <div class="B" style="text-align:center">
+                            <center>
+                                <button class="accordion" id="Acc_paper" style="display:none"></button>
+
+                                <div class="panel" style="width:90%">
+
+                                    <div class="PropItemMenu">
+                                        <div class="PaperColorSelect">גודל</div>
+
+                                        @foreach (var item in paperOptions)
+                                        {
+                                            paper_icon_width = paper_icon_width - 20;
+                                            string paper_icon_width_str = paper_icon_width.ToString() + "px";
+                                            <div class="PropPaperItem" onclick="SelectItemProp('paper', @item.id)">
+                                                <img class="paper_icon" src="~/images/paper_icon.png" style="width:@paper_icon_width_str" />
+                                                @item.title
+                                            </div>
+                                            <div class="Spacer5"></div>
+                                            <div style="display:none"><input type="hidden" id="title_for_paper_@item.id" value="@item.title" /></div>
+
+                                        }
+                                        <div class="Spacer10"></div>
+                                        <div class="PaperColorSelect">צבע הנייר</div>
+                                        <div class="A" style="text-align:center;margin-top:0">
+
+                                            <span class="PropItem-N">
+                                                <input type="radio" name="paperColor" value="0" checked onclick="document.getElementById('paper_color').value='';if(document.getElementById('paper').value!=''){SelectItemProp('paper',document.getElementById('paper').value)}" /> לא משנה
+                                            </span>
+                                            @foreach (var pColor in paperColors)
+                                            {
+                                                <span class="PropItem-N">
+                                                    <input type="radio" name="paperColor" value="@pColor.id" onclick="document.getElementById('paper_color').value='@pColor.title';if(document.getElementById('paper').value!=''){SelectItemProp('paper',document.getElementById('paper').value)}" /> @pColor.title
+                                                </span>
+                                            }
+                                            <div style="display:none"><input type="hidden" id="paper_color" name="paper_color" value="" /></div>
+
+                                        </div>
+                                        <div class="Spacer10"></div>
+
+                                        
+                                        <input type="hidden" id="paper" name="paper" />
+
+                                   
+
+                                    </div>
+
+                                </div>
+
+
+                           
+                            </center>
+
+                        </div>
+
+                    </div>
+                    <div class="OrderMakerSpacer"></div>
+
+                    <div class="PropItemSelection">
+
+                        <div class="PropRow" onclick="Accordionize('Acc_MixturePotency');">
+                            <div class="PropTitle">מינון</div>
+                            <span class="ExpandMenuOption">+</span>
+                            <span id="selected_MixturePotency" class="SelectedPropTitle"></span>
+
+                        </div>
+
+                    </div>
+                    <div class="B" style="text-align:center">
+                        <div class="B" style="text-align:center">
+                            <center>
+                                <button class="accordion" id="Acc_MixturePotency" style="display:none"></button>
+
+                                <div class="panel" style="width:90%">
+                                    <div class="PropItemMenu" style="text-align:center">
+
+                                        @foreach (var item in mixturePotencyOptions)
+                                        {
+                                            decimal potency = item.potency.GetValueOrDefault();
+                                            string potencyCss = potency.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                                            int potInt = (int)(potency * 100);
+
+                                            string itmCls = "PropMixtureItem";
+                                            string txtColor = "#0d4133";
+                                            if (potInt > 50)
+                                            {
+                                                txtColor = "#fff";
+                                                // itmCls = "PropMixtureItemWhite";
+                                            }
+
+                                            <div class="@itmCls"
+                                                 style="background-color: rgba(13,65,51,@potencyCss);"
+                                                 onclick="SelectItemProp('MixturePotency', @item.id,@potInt)">
+                                                <div style="color:@txtColor;">@item.title</div>
+                                            </div>
+                                            <div style="display:none">
+                                                <input type="hidden" id="title_for_MixturePotency_@item.id" value="@item.title" />
+                                            </div>
+                                        }
+
+                                        <input type="hidden" id="MixturePotency" name="MixturePotency" />
+
+                                 
+
+                                    </div>
+
+                                </div>
+
+
+
+                            </center>
+
+                        </div>
+
+                    </div>
+                    <div class="OrderMakerSpacer"></div>
+
+
+                    <div class="B" id="MixtureSelectionDiv">
+                        <div class="PropItemSelection">
+
+
+                            <div class="PropRow" onclick="Accordionize('Acc_mixture');">
+                                <div class="PropTitle">פארש</div>
+                                <span class="ExpandMenuOption">+</span>
+                                <span id="selected_mixture" class="SelectedPropTitle"></span>
+
+                            </div>
+
+
+
+
+                        </div>
+                        <div class="B" style="text-align:center">
+                            <div class="B" style="text-align:center">
+                                <center>
+                                    <button class="accordion" id="Acc_mixture" style="display:none"></button>
+
+                                    <div class="panel" style="width:90%;padding:0;margin:0">
+
+                                        <div class="PropItemMenu" style="padding:0;margin:0;text-align:center">
+
+                                            @foreach (var item in mixtureOptions)
+                                            {
+                                                strainCnt++;
+                                                string floatDir = "right";
+                                                if (strainCnt % 2 == 0) { floatDir = "left"; }
+                                                <div class="PropItemMixture" onclick="SelectItemProp('mixture', @item.id)">
+                                                    <div class="B">
+                                                        <div class="B" style="float:right;width:80px;text-align:center">
+                                                            <img style="height: 60px;max-width: 60px;border-radius: 10px;margin: 3px;padding: 3px;" src="MixOptImgView?id=@item.id" />
+                                                        </div>
+
+                                                        <div class="PropItemStrainTitle">
+                                                            <div class="B">@item.title</div>
+                                                            <div class="PropItemStrainSubTitle" style="font-size:16px;">@item.cat_title</div>
+                                                        </div>
+
+                                                    </div>
+
+                                                    <div style="display:none">
+                                                        <input type="hidden" id="title_for_mixture_@item.id" value="@item.cat_title @item.title" />
+                                                    </div>
+
+                                                </div>
+                                            }
+                                            <input type="hidden" id="mixture" name="mixture" />
+
+                                            
+
+
+                                        </div>
+
+
+
+                                    </div>
+
+
+
+                                </center>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                 
+                    <center>
+
+                        
+                        <div class="regErrMsg2" id="AddToCartErr" style="display:none;"></div>
+
+
+                        <div style="overflow:auto;padding:5px;" id="ItemCostReturnContainer">
+
+                            @await Html.PartialAsync("Shared/Partials/_CalcItemCost", cartSummary)
+
+                        </div>
+
+                        <div style="overflow:auto;display:none" id="CartContainer">
+
+                            <span>await Html.PartialAsync("Shared/Partials/_Cart")</span>
+
+                        </div>
+
+
+
+                    </center>
+
+
+
+
+                </form>
+            </div>
+        </div>
+    </div>
+</section>

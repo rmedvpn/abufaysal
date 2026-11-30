@@ -1,0 +1,26 @@
+@page
+@using Faysal.Helpers
+@using Microsoft.AspNetCore.Mvc
+
+@functions {
+    public IActionResult OnGet(string? kind, int id)
+    {
+        if ((kind != "product" && kind != "bundle") || id <= 0)
+            return new NotFoundResult();
+
+        using var db = Database.Open("faysal");
+        var image = db.QuerySingleOrDefault(@"
+            SELECT TOP (1) fileContent, MimeType
+            FROM dbo.ProductImages
+            WHERE record_type=@0 AND record_id=@1
+            ORDER BY is_primary DESC, file_id
+            ", kind, id);
+
+        Response.Headers["Cache-Control"] = "no-store";
+
+        if (image == null)
+            return new LocalRedirectResult(Url.Content("~/images/nopic.jpg"));
+
+        return new FileContentResult((byte[])image.fileContent, (string)image.MimeType);
+    }
+}
