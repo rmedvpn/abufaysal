@@ -17,9 +17,7 @@
 
     .orderPageLogo img {
         display: block;
-        width: 150px;
-        max-width: 40%;
-        height: 80px;
+        height: 150px;
         margin-bottom:20px;
         margin-top:10px;
         object-fit: contain;

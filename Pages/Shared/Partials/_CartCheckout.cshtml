@@ -61,7 +61,7 @@
 
 <div class="B">
     <div class="B">
-        <form id="CalcItemCostForm">
+        <form id="@(ViewData["CartCheckoutFormId"] as string ?? "CalcItemCostForm")">
             <input type="hidden" value="ver2" name="ver" />
             <div class="A">
                 <div class="OrderIntroMsg">

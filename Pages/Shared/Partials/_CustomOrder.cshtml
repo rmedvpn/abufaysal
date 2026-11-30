@@ -77,8 +77,17 @@
         <template data-builder-options="quan">
             @foreach (var item in quanOptions)
             {
-                <button type="button" class="catalogBundleChoice abuBuilderChoice" data-option-id="@item.id" data-option-title="@item.title">@item.title</button>
+                <button type="button" class="catalogBundleChoice abuBuilderChoice" data-option-id="@item.id" data-option-title="@item.title">
+                    <span>@item.title</span>
+                    @if (item.labor_charge is decimal customerCharge)
+                    {
+                        <span style="margin-inline-start:auto;white-space:nowrap;font-size:13px;">
+                            <bdi>@customerCharge.ToString("C", culture)</bdi>
+                        </span>
+                    }
+                </button>
             }
+            <p style="margin:10px 0 0;color:var(--abu-muted,#53665d);font-size:13px;text-align:center;">המחיר המוצג מייצג את עלות העבודה</p>
         </template>
 
         <template data-builder-options="strain">
@@ -89,6 +98,12 @@
                     <button type="button" class="catalogBundleChoice abuBuilderChoice" data-option-id="@item.id" data-option-title="@item.title">
                         <img src="@Url.Content("~/pImgView")?strain_id=@item.id" alt="" loading="lazy" />
                         <span>@item.title <small>@item.cat_title</small></span>
+                        @if (item.gram_charge is decimal customerCharge)
+                        {
+                            <span style="margin-inline-start:auto;white-space:nowrap;font-size:13px;">
+                                <bdi>@customerCharge.ToString("C", culture)</bdi> לגרם
+                            </span>
+                        }
                     </button>
                     <button type="button" class="abuBuilderInfo" data-info-url="@infoUrl" aria-label="מידע על @item.title">?</button>
                 </div>
@@ -125,6 +140,12 @@
                 <button type="button" class="catalogBundleChoice abuBuilderChoice" data-option-id="@item.id" data-option-title="@item.title">
                     <img src="@Url.Content("~/MixOptImgView")?id=@item.id" alt="" loading="lazy" />
                     <span>@item.title <small>@item.cat_title</small></span>
+                    @if (item.gram_charge is decimal customerCharge)
+                    {
+                        <span style="margin-inline-start:auto;white-space:nowrap;font-size:13px;">
+                            <bdi>@customerCharge.ToString("C", culture)</bdi> לגרם
+                        </span>
+                    }
                 </button>
             }
         </template>

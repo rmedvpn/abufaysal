@@ -1,0 +1,63 @@
+@page
+@using System
+@using System.Collections.Generic
+@using System.Linq
+@using System.Text.Json
+@using Faysal.Helpers
+@inject Microsoft.AspNetCore.Http.IHttpContextAccessor HttpContextAccessor
+
+@{
+    Layout = null;
+    int.TryParse(HttpContextAccessor.HttpContext?.Request.Query["id"].ToString(), out int id);
+    var catalog = ProductCatalogCache.Current;
+    var entry = id > 0 ? catalog.Bundles.FirstOrDefault(item =>
+        item.TryGetProperty("id", out var value) && value.TryGetInt32(out int entryId) && entryId == id) : default;
+    var placeholder = Url.Content("~/images/nopic.jpg");
+    var culture = System.Globalization.CultureInfo.GetCultureInfo("he-IL");
+
+    string ReadText(JsonElement item, string key) =>
+        item.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "";
+
+}
+
+@await Html.PartialAsync("/Pages/Shared/Partials/_AbuInfoStyles.cshtml")
+<section class="abuInfo" dir="rtl">
+    <img class="abuInfoLogo" src="@Url.Content("~/images/smallLogo.png")" alt="אבו פייסל" />
+    @if (entry.ValueKind != JsonValueKind.Object)
+    {
+        <p role="status">פרטי החבילה אינם זמינים.</p>
+    }
+    else
+    {
+        var title = ReadText(entry, "title");
+        var description = ReadText(entry, "description");
+        var imageUrl = Url.Page("/CatalogImage", new { kind = "bundle", id }) ?? placeholder;
+        <article class="abuInfoCard">
+            <h1>@title</h1>
+            <div class="abuInfoMedia">
+                <img class="abuInfoImage" src="@imageUrl" alt="" data-placeholder="@placeholder" onerror="this.onerror=null; this.src=this.dataset.placeholder;" />
+            </div>
+            @if (!string.IsNullOrWhiteSpace(description))
+            {
+                <p>@description</p>
+            }
+            @if (entry.TryGetProperty("price", out var price) && price.ValueKind == JsonValueKind.Number && price.TryGetDecimal(out decimal amount))
+            {
+                <strong><bdi>@amount.ToString("C", culture)</bdi></strong>
+            }
+        </article>
+        var bundle = AbuCatalogCart.GetBundle(id);
+        if (bundle != null)
+        {
+            <section class="abuInfoCard">
+                <h2>מה כלול בחבילה</h2>
+                <ol class="abuInfoList">
+                    @foreach (var slot in bundle.Slots)
+                    {
+                        <li>@string.Join(" או ", slot.Select(choice => choice.Title))</li>
+                    }
+                </ol>
+            </section>
+        }
+    }
+</section>

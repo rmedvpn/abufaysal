@@ -1,4 +1,7 @@
 @page
+@using System.Collections.Generic
+@using System.Linq
+@using System.Text.Json
 @using Microsoft.AspNetCore.Http
 @using Faysal.Helpers
 @inject IHttpContextAccessor HttpContextAccessor
@@ -9,7 +12,63 @@
     int.TryParse(context.Request.Query["id"], out int id);
     var bundle = AbuCatalogCart.GetBundle(id);
     var culture = System.Globalization.CultureInfo.GetCultureInfo("he-IL");
+    var placeholderUrl = Url.Content("~/images/nopic.jpg");
     var addToCartUrl = Url.Page("/CatalogCart");
+
+    OrderOptionsSnapshot? orderOptions = null;
+
+    int OptionId(JsonElement product, string field)
+    {
+        return product.TryGetProperty(field, out var value) &&
+            value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int id) ? id : 0;
+    }
+
+    string? ComponentName(string? hebrew, string? english)
+    {
+        return string.IsNullOrWhiteSpace(hebrew) ? english?.Trim() : hebrew.Trim();
+    }
+
+    string ProductComponents(JsonElement product)
+    {
+        int strainId = OptionId(product, "strain_option_id");
+        int potencyId = OptionId(product, "mixture_potency_option_id");
+        int mixtureId = OptionId(product, "mixture_option_id");
+        int paperId = OptionId(product, "paper_option_id");
+
+        if (strainId <= 0 && mixtureId <= 0 && paperId <= 0)
+            return "";
+
+        var options = orderOptions ??= OrderOptionsCache.Get();
+        var components = new List<string>(3);
+
+        if (options.StrainOptions.TryGetValue(strainId, out var strain))
+        {
+            var name = ComponentName(strain.title, strain.title_e);
+            if (!string.IsNullOrWhiteSpace(name))
+            {
+                if (options.PotencyOptions.TryGetValue(potencyId, out var potency) && potency.potency is decimal ratio)
+                {
+                    var percent = (ratio * 100m).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+                    name = percent + "% " + name;
+                }
+                components.Add(name);
+            }
+        }
+
+        if (options.MixtureOptions.TryGetValue(mixtureId, out var mixture))
+        {
+            var name = ComponentName(mixture.title, mixture.title_e);
+            if (!string.IsNullOrWhiteSpace(name)) components.Add(name);
+        }
+
+        if (options.PaperOptions.TryGetValue(paperId, out var paper))
+        {
+            var name = ComponentName(paper.title, paper.title_e);
+            if (!string.IsNullOrWhiteSpace(name)) components.Add(name);
+        }
+
+        return string.Join(", ", components);
+    }
 }
 
 @if (bundle == null)
@@ -18,26 +77,43 @@
 }
 else
 {
-    <form class="catalogBundleForm" action="@addToCartUrl" method="post" data-catalog-bundle="true" onsubmit="event.preventDefault(); SubmitCatalogBarItem(this);">
+    var products = ProductCatalogCache.Current.Products;
+    <form class="catalogBundleForm" action="@addToCartUrl" method="post" data-catalog-bundle="true" data-bundle-picker-title="@($"בחירת מוצרים ל{bundle.Title}")" onsubmit="event.preventDefault(); SubmitCatalogBarItem(this);">
         @Html.AntiForgeryToken()
         <input type="hidden" name="catalogKind" value="bundle" />
         <input type="hidden" name="catalogId" value="@bundle.Id" />
 
         <div class="catalogBundleBody">
-            <h2>@bundle.Title</h2>
             @for (int i = 0; i < bundle.Slots.Count; i++)
             {
                 var slotName = $"bundleSlot{i}";
                 var slot = bundle.Slots[i];
-                <fieldset data-bundle-slot>
-                    <legend>בחירה @(i + 1)</legend>
+                <fieldset class="abuBundleSlot" dir="rtl" data-bundle-slot>
+                    <legend>נא לבחור את מוצר <bdi dir="ltr">@($"#{i + 1}")</bdi></legend>
                     @for (int j = 0; j < slot.Count; j++)
                     {
                         var choice = slot[j];
-                        <label class="catalogBundleChoice">
-                            <input type="radio" name="@slotName" value="@choice.Id" checked="@(j == 0)" required />
-                            <span>@choice.Title</span>
-                        </label>
+                        var imageUrl = Url.Page("/CatalogImage", new { kind = "product", id = choice.Id }) ?? placeholderUrl;
+                        var product = products.FirstOrDefault(entry => OptionId(entry, "id") == choice.Id);
+                        var components = product.ValueKind == JsonValueKind.Object ? ProductComponents(product) : "";
+                        <article class="abuBundleProduct" dir="rtl">
+                            <label class="abuCatalogCard abuBundleProductCard">
+                                <img class="abuCatalogPhoto" src="@imageUrl" alt="" decoding="async"
+                                     data-placeholder="@placeholderUrl" onerror="this.onerror = null; this.src = this.dataset.placeholder;" />
+                                <div class="abuCatalogDetails">
+                                    <strong>@choice.Title</strong>
+                                    @if (components.Length > 0)
+                                    {
+                                        <div class="abuCatalogComponents"><bdi dir="rtl">@components</bdi></div>
+                                    }
+                                    <div class="abuBundleProductSelection">
+                                        <input type="radio" name="@slotName" value="@choice.Id" checked="@(j == 0)" required aria-label="@choice.Title" />
+                                        <span class="abuBundleSelectedLabel" aria-hidden="true">✓ נבחר</span>
+                                    </div>
+                                </div>
+                            </label>
+                            <button class="abuCatalogPrice abuBundleProductInfo" type="button" data-url="@Url.Page("/ProductInfo", new { id = choice.Id })" onclick="OpenBundleProductInfo(this)" aria-label="@($"מידע על {choice.Title}")">?</button>
+                        </article>
                     }
                 </fieldset>
             }
@@ -50,3 +126,93 @@ else
         </button>
     </form>
 }
+
+<style>
+    .catalogBundleBody .abuBundleSlot {
+        margin: 0 0 18px;
+        padding: 10px;
+        border: 1px solid #cadbd1;
+        border-radius: 14px;
+        background: #f3f7f4;
+    }
+
+    .catalogBundleBody .abuBundleSlot legend {
+        margin: 0;
+        padding: 5px 10px;
+        border: 1px solid #cadbd1;
+        border-radius: 8px;
+        background: #fff;
+        color: var(--abu-brand, #104b3c);
+    }
+
+    .abuBundleSlot .abuBundleProduct:last-child {
+        margin-bottom: 0;
+    }
+
+    .abuBundleProduct {
+        position: relative;
+        margin-bottom: 8px;
+    }
+
+    .abuBundleProductCard {
+        cursor: pointer;
+    }
+
+    .abuBundleProductCard:has(input:checked) {
+        border-color: var(--abu-brand, #104b3c);
+        background: #e1efe6;
+        box-shadow: inset 0 0 0 1px var(--abu-brand, #104b3c);
+    }
+
+    .abuBundleProductSelection {
+        display: flex;
+        align-items: center;
+        min-height: 42px;
+        padding-inline-end: 48px;
+    }
+
+    .abuBundleSelectedLabel {
+        display: none;
+        padding: 3px 8px;
+        border-radius: 7px;
+        background: var(--abu-brand, #104b3c);
+        color: #fff;
+        font-size: 12px;
+        font-weight: 700;
+    }
+
+    .abuBundleProductSelection input:checked + .abuBundleSelectedLabel {
+        display: inline-block;
+    }
+
+    .abuBundleProductSelection input {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
+    .abuBundleProductCard:has(input:focus-visible) {
+        outline: 2px solid var(--abu-brand, #104b3c);
+        outline-offset: 2px;
+    }
+
+    .abuBundleProductInfo {
+        position: absolute;
+        inset-inline-end: 10px;
+        bottom: 10px;
+        min-width: 42px;
+    }
+
+    .abuBundleProductDetails .abuInfo {
+        padding-bottom: 0;
+    }
+
+    .abuBundleProductDetails .abuInfoLogo {
+        display: none;
+    }
+</style>

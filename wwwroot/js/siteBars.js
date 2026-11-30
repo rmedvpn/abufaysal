@@ -28,7 +28,7 @@ const SiteTopBarButtons = {
         }
     },
     home: { title: "דף הבית", action: function (bar) { location.assign(bar.dataset.homeUrl); } },
-    back: { title: "חזרה", action: function () { if (!CloseCatalogBundle()) ControlButton(); } }
+    back: { title: "חזרה", action: function () { if (!CloseBundleProductInfo() && !CloseCatalogBundle()) ControlButton(); } }
 };
 
 const SiteTopBarConfig = {
@@ -99,11 +99,23 @@ let activeCatalogBar = null;
 let catalogBundlePicker = null;
 let activeCustomBuilder = null;
 let builderPriceObserver = null;
+let activeCartItems = null;
+let cartItemsObserver = null;
 const BuilderQuoteRequests = new WeakMap();
 const BuilderFields = ["quan", "strain", "paper", "MixturePotency", "mixture"];
 
 function UpdateSiteBottomBar(sidebar) {
     const content = document.getElementById(sidebar ? sidebar + "Content" : "MainBodyContent");
+    const cart = content?.querySelector('[data-order-view="cart"]') || null;
+    const cartItems = cart?.querySelector("#CheckoutItemsDiv") || null;
+    if (activeCartItems !== cartItems) {
+        cartItemsObserver?.disconnect();
+        activeCartItems = cartItems;
+        if (cartItems) {
+            cartItemsObserver = new MutationObserver(() => UpdateSiteBottomBar(controller.getActiveSlidebar()));
+            cartItemsObserver.observe(cartItems, { childList: true });
+        }
+    }
     const catalog = content?.querySelector('[data-order-view="catalog"]') || null;
     const builder = content?.querySelector('[data-order-view="custom"][data-price-url]') || null;
     if (catalogBundlePicker &&
@@ -140,9 +152,10 @@ function UpdateSiteBottomBar(sidebar) {
     action.disabled = false;
 
     label.textContent = catalog ? "לסל ולתשלום" : hasParent ? "חזרה" : config.title;
-    summary.hidden = !catalog;
-    if (catalog) {
-        const count = Number(catalog.dataset.cartCount);
+    const count = Number(catalog?.dataset.cartCount);
+    const catalogHasItems = count > 0;
+    summary.hidden = !catalogHasItems;
+    if (catalogHasItems) {
         const total = CatalogBarCurrency.format(Number(catalog.dataset.cartTotal));
         summary.textContent = (count === 1 ? "פריט אחד" : count + " פריטים") + " · " + total;
     }
@@ -162,8 +175,35 @@ function UpdateSiteBottomBar(sidebar) {
             ? () => AjaxActions("AddToCart", "", "MainLoader", "CalcItemCostForm")
             : failed ? () => RequestBuilderQuote(builder) : null;
     }
-    document.getElementById("SiteBottomBarMember").hidden = Boolean(catalog || builder) || !config.showShortcuts;
-    document.getElementById("SiteBottomBarFaq").hidden = Boolean(catalog || builder) || !config.showShortcuts;
+    const reset = document.getElementById("SiteBottomBarCartReset");
+    const hasCartItems = Boolean(cartItems?.querySelector('[data-cart-has-items="true"]'));
+    reset.hidden = !hasCartItems;
+    reset.onclick = hasCartItems ? () => AjaxActions("ClearCart", "", "MainLoader", "") : null;
+
+    if (hasCartItems) {
+        const reviewing = cart.dataset.checkoutOpen === "true";
+        label.textContent = reviewing ? "סקירת ההזמנה" : "לתשלום";
+        action.onclick = reviewing ? () => {
+            const next = GetStorefrontChildSidebar() || "MainSb";
+            sbload(next, "Caller?p1=OrderReview", "MainLoader", "AbuCartCheckoutForm", true);
+        } : () => {
+            cart.dataset.checkoutOpen = "true";
+            const checkout = cart.querySelector("#CartCheckoutDiv");
+            checkout.style.display = "block";
+            Accordionize("AccCartCheckout");
+            UpdateSiteBottomBar(controller.getActiveSlidebar());
+            requestAnimationFrame(() => checkout.scrollIntoView({ block: "start" }));
+        };
+    }
+    if ((catalog && !catalogHasItems) || (cart && !hasCartItems)) {
+        label.textContent = "אין עדיין פריטים בהזמנה";
+        summary.hidden = true;
+        action.disabled = true;
+        action.onclick = null;
+    }
+
+    document.getElementById("SiteBottomBarMember").hidden = Boolean(catalog || builder || cart) || !config.showShortcuts;
+    document.getElementById("SiteBottomBarFaq").hidden = Boolean(catalog || builder || cart) || !config.showShortcuts;
 }
 
 function ApplyCatalogBarSummary(catalog, response, quantities) {
@@ -177,7 +217,8 @@ function ApplyCatalogBarSummary(catalog, response, quantities) {
 
     for (const label of catalog.querySelectorAll("[data-catalog-quantity]")) {
         const quantity = quantities?.[label.dataset.catalogQuantity] ?? 0;
-        label.textContent = "בסל: " + quantity;
+        label.textContent = quantity + " יח' בהזמנה";
+        label.hidden = !(quantity > 0);
     }
     if (catalog === activeCatalogBar) UpdateSiteBottomBar(controller.getActiveSlidebar());
 }
@@ -227,10 +268,64 @@ async function OpenCatalogBundle(trigger) {
         });
         if (!response.ok) throw new Error("Bundle could not load.");
         const html = await response.text();
-        if (catalogBundlePicker === picker) content.innerHTML = html;
+        if (catalogBundlePicker === picker) {
+            content.innerHTML = html;
+            const title = content.querySelector("[data-bundle-picker-title]")?.dataset.bundlePickerTitle;
+            if (title) document.getElementById("CatalogBundlePanelTitle").textContent = title;
+        }
     } catch {
         if (catalogBundlePicker === picker) status.textContent = "לא ניתן לטעון את החבילה. נא לנסות שוב.";
     }
+}
+
+async function OpenBundleProductInfo(trigger) {
+    const picker = catalogBundlePicker;
+    const form = trigger.closest("[data-catalog-bundle]");
+    if (!picker || picker.productInfo || !form || !trigger.dataset.url) return;
+
+    const header = document.getElementById("CatalogBundlePanelTitle");
+    const body = form.querySelector(".catalogBundleBody");
+    const view = document.createElement("div");
+    view.className = "catalogBundleBody abuBundleProductDetails";
+    view.tabIndex = -1;
+    view.textContent = "טוען פרטי מוצר…";
+
+    const request = new AbortController();
+    const info = { form, trigger, view, body, scrollTop: body.scrollTop, title: header.textContent, request };
+    picker.productInfo = info;
+    form.style.display = "none";
+    form.after(view);
+    header.textContent = "פרטי המוצר";
+    view.focus({ preventScroll: true });
+
+    try {
+        const response = await fetch(trigger.dataset.url, {
+            signal: request.signal,
+            headers: { "X-Requested-With": "XMLHttpRequest" }
+        });
+        if (!response.ok) throw new Error("Product info could not load.");
+        const html = await response.text();
+        if (catalogBundlePicker === picker && picker.productInfo === info) view.innerHTML = html;
+    } catch {
+        if (catalogBundlePicker === picker && picker.productInfo === info) {
+            view.textContent = "לא ניתן לטעון את פרטי המוצר.";
+        }
+    }
+}
+
+function CloseBundleProductInfo() {
+    const picker = catalogBundlePicker;
+    const info = picker?.productInfo;
+    if (!info) return false;
+
+    picker.productInfo = null;
+    info.request.abort();
+    info.view.remove();
+    info.form.style.removeProperty("display");
+    info.body.scrollTop = info.scrollTop;
+    document.getElementById("CatalogBundlePanelTitle").textContent = info.title;
+    info.trigger.focus({ preventScroll: true });
+    return true;
 }
 
 function CloseCatalogBundle(restoreFocus = true) {
@@ -239,6 +334,7 @@ function CloseCatalogBundle(restoreFocus = true) {
     const picker = catalogBundlePicker;
     catalogBundlePicker = null;
     picker.request?.abort();
+    picker.productInfo?.request.abort();
     if (picker.builder) picker.trigger.setAttribute("aria-expanded", "false");
     document.getElementById("CatalogBundlePanel").hidden = true;
     document.getElementById("CatalogBundleContent").replaceChildren();
@@ -284,7 +380,9 @@ async function SubmitCatalogBarItem(form) {
 
         ApplyCatalogBarSummary(catalog, response, JSON.parse(result));
         if (picker && catalogBundlePicker === picker) CloseCatalogBundle();
-        Notify("הפריט נוסף לסל", 1);
+        const card = (bundle ? picker.trigger : form).closest(".abuCatalogCard");
+        const itemTitle = card?.querySelector(".abuCatalogDetails strong")?.textContent.trim();
+        BarNotify(itemTitle ? `${itemTitle} התווסף להזמנה` : "הפריט התווסף להזמנה", 1);
     } catch {
         status.textContent = "לא התקבל אישור מהשרת. בדקו את הסל לפני ניסיון נוסף.";
     } finally {
@@ -418,9 +516,9 @@ function InitSiteBars() {
     faq.innerHTML = SiteTopBarSvg("faq");
     member.onclick = function () { SiteTopBarButtons.member.action(topBar); };
     faq.onclick = function () { sbload("BottomUp", "Caller?p1=FAQ"); };
-    document.getElementById("CatalogBundleClose").onclick = function () { CloseCatalogBundle(); };
+    document.getElementById("CatalogBundleClose").onclick = function () { if (!CloseBundleProductInfo()) CloseCatalogBundle(); };
     document.addEventListener("keydown", function (event) {
-        if (event.key === "Escape" && CloseCatalogBundle()) event.preventDefault();
+        if (event.key === "Escape" && (CloseBundleProductInfo() || CloseCatalogBundle())) event.preventDefault();
     });
 
     function refresh(sidebar) {

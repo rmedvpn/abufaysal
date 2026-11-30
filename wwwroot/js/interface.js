@@ -83,76 +83,117 @@ function AjaxLoad(url, is_animate,afterAction) {
         xmlhttp.open("GET", url, true);
         xmlhttp.send();
     }
-function Notify(msg, msg_type){
-      msg_type = msg_type || 1;
-        var bgColors = [
-    "linear-gradient(to right, #00b09b, #96c93d)",
-    "linear-gradient(to right, #ff5f6d, #ffc371)"
-],
-    i = 0;
+function Notify(msg, msg_type) {
+    msg_type = parseInt(msg_type || 1);
 
-// Options for the toast
-var options = {
-    text: msg,
-    duration: 2500,
-    callback: function () {
-        this.remove();
-        Toastify.reposition();
-    },
-    close: true,
-    backgroundColor: "linear-gradient(to right, #00b09b, #96c93d)"
-};
+    var msg_color = "var(--background)";
+    var msg_txt_color = "var(--green)";
+    var msg_border_color = "var(--green)";
+    var msg_border = "5px solid " + msg_border_color;
+    var msg_border_radius = "10px";
+    var showDuration = 3000;
 
-// Initializing the toast
-var myToast = Toastify(options);
-
-// Toast after delay
-/*setTimeout(function () {
-    myToast.showToast();
-}, 3000);
-
-setTimeout(function () {
-    Toastify({
-        text: "Highly customizable",
-        gravity: "bottom",
-        positionLeft: true,
-        close: true,
-        backgroundColor: "linear-gradient(to right, #ff5f6d, #ffc371)"
-    }).showToast();
-}, 2000);
-*/
-
-/*
-Toastify({
-    text: "Pure JavaScript Toasts",
-    gravity: "bottom",
-    positionLeft: false,
-    backgroundColor: "#0f3443"
-}).showToast();
-
-// Displaying toast on manual action `Try`
-document.getElementById('new-toast').addEventListener('click', function () {
-    Toastify({
-        text: "This is a toast",
-        duration: 3000,
-        backgroundColor: bgColors[i]
-    }).showToast();
-    i = i ? 0 : 1;
-});
-
-*/
-
-Toastify({
-    text: msg,
-    duration: 4500,
-    destination: 'https://github.com/apvarun/toastify-js',
-    newWindow: true,
-    gravity: "top",
-    positionLeft: true
-}).showToast();
-
-
+    if (msg_type === 3) {
+        msg_color = "var(--green)";
+        msg_txt_color = "var(--background)";
     }
+    else if (msg_type === 4) {
+        msg_color = "#ffffcc";
+        showDuration = 8000;
+    }
+
+    var myToast = Toastify({
+        text: msg,
+        duration: showDuration,
+        gravity: "top",
+        backgroundColor: msg_color
+    });
+
+    myToast.showToast();
+
+    // This Toastify version inserts the new toast at the start of document.body.
+    var toast = document.body.firstElementChild;
+
+    if (toast && toast.classList.contains("toastify")) {
+        toast.style.setProperty("color", msg_txt_color, "important");
+        toast.style.setProperty("background", msg_color, "important");
+        toast.style.setProperty("background-color", msg_color, "important");
+        toast.style.setProperty("background-image", "none", "important");
+        toast.style.setProperty("border", msg_border, "important");
+        toast.style.setProperty("border-radius", msg_border_radius, "important");
+        toast.style.setProperty("width", "80%", "important");
+        toast.style.setProperty("max-width", "80%", "important");
+        toast.style.setProperty("left", "50%", "important");
+        toast.style.setProperty("right", "auto", "important");
+        toast.style.setProperty("transform", "translateX(-50%)", "important");
+        toast.style.setProperty("box-sizing", "border-box", "important");
+        toast.style.setProperty("text-align", "center", "important");
+    }
+}
+
+function BarNotify(msg, msg_type, standalone = false) {
+    const message = String(msg ?? "").trim();
+    if (!message) return;
+
+    const type = Number.parseInt(msg_type, 10) || 1;
+    const isError = type === 3;
+    const duration = type === 4 ? 8000 : 3000;
+
+    clearTimeout(BarNotify.timer);
+    BarNotify.notice?.remove();
+
+    const bar = document.getElementById("SiteBottomBar");
+    const hasBar = !standalone && bar && !bar.hidden && bar.getClientRects().length > 0;
+    const notice = document.createElement("div");
+
+    notice.dir = "auto";
+    notice.setAttribute("role", isError ? "alert" : "status");
+    notice.textContent = message;
+
+    Object.assign(notice.style, {
+        position: hasBar ? "absolute" : "fixed",
+        bottom: hasBar
+            ? "calc(100% - 2px)"
+            : standalone
+                ? "var(--site-bottom-bar-space, calc(82px + env(safe-area-inset-bottom, 0px)))"
+                : "calc(10px + env(safe-area-inset-bottom, 0px))",
+        insetInline: "0",
+        marginInline: "auto",
+        width: "min(calc(100% - 24px), 600px)",
+        boxSizing: "border-box",
+        maxHeight: "40vh",
+        overflowY: "auto",
+        overflowWrap: "anywhere",
+        whiteSpace: "pre-line",
+        padding: "12px 16px",
+        borderRadius: "14px",
+        background: isError
+            ? "var(--green, #104b3c)"
+            : type === 4 ? "#ffffcc" : "var(--abu-soft, #f0f6f2)",
+        color: isError ? "#fff" : "var(--green, #104b3c)",
+        fontWeight: "600",
+        lineHeight: "1.4",
+        textAlign: "center",
+        boxShadow: "0 4px 16px rgba(0, 0, 0, .18)",
+        pointerEvents: "auto",
+        zIndex: hasBar ? "2" : "1000000"
+    });
+
+    (hasBar ? bar : document.body).appendChild(notice);
+    BarNotify.notice = notice;
+
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        notice.animate?.([
+            { opacity: 0, transform: "translateY(12px)" },
+            { opacity: 1, transform: "translateY(0)" }
+        ], { duration: 180, easing: "ease-out" });
+    }
+
+    BarNotify.timer = setTimeout(() => {
+        notice.remove();
+        BarNotify.notice = null;
+    }, duration);
+}
 function GoSlider(sliding_element,is_autoClose,theDelay,keepContent,justClose) {
     is_autoClose = is_autoClose || 1;
     theDelay = theDelay || 4000;

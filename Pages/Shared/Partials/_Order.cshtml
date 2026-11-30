@@ -87,7 +87,7 @@
                     <div class="abuCatalogDetails">
                         <div>אנחנו מכינים לכם אותו בהתאמה אישית</div>
                         <div class="abuCatalogActions">
-                            <button type="button" onclick="sbload('SubMenu','@customOrderUrl');" class="abuCatalogPrice">להתאמה אישית</button>
+                            <button type="button" onclick="sbload('SubMenu','@customOrderUrl');" class="abuCatalogPrice" style="margin-inline-start:auto;">להתאמה אישית</button>
                         </div>
                     </div>
                 </article>
@@ -118,7 +118,6 @@
                                 <div class="abuCatalogDetails">
                                     <div class="abuCatalogTitleRow">
                                         <strong>@title</strong>
-                                        <span data-catalog-quantity="@cartKey" role="status" class="abuCatalogQuantity">בסל: @inCart</span>
                                     </div>
                                     @if (components.Length > 0)
                                     {
@@ -129,14 +128,15 @@
                                         <div>@description</div>
                                     }
                                     <div class="abuCatalogActions">
+                                        <span data-catalog-quantity="@cartKey" role="status" hidden="@(inCart <= 0)" class="abuCatalogQuantity">@inCart יח' בהזמנה</span>
                                         @if (group.Kind == "bundle")
                                         {
                                             var bundleUrl = Url.Page("/BundleSelection", new { id = catalogId });
-                                            <button type="button" data-url="@bundleUrl" aria-label="@($"לבחירת מוצרים: {title} {priceText}")" onclick="OpenCatalogBundle(this)" class="abuCatalogPrice"><bdi>@(string.IsNullOrWhiteSpace(priceText) ? "לבחירת מוצרים" : priceText)</bdi></button>
+                                            <button type="button" data-url="@bundleUrl" style="margin-inline-start:auto;" aria-label="@($"לבחירת מוצרים: {title} {priceText}")" onclick="OpenCatalogBundle(this)" class="abuCatalogPrice"><bdi>@(string.IsNullOrWhiteSpace(priceText) ? "לבחירת מוצרים" : priceText)</bdi></button>
                                         }
                                         else
                                         {
-                                            <form method="post" action="@catalogCartUrl" onsubmit="event.preventDefault(); SubmitCatalogBarItem(this);">
+                                            <form method="post" style="margin-inline-start:auto;" action="@catalogCartUrl" onsubmit="event.preventDefault(); SubmitCatalogBarItem(this);">
                                                 @Html.AntiForgeryToken()
                                                 <input type="hidden" name="catalogKind" value="product" />
                                                 <input type="hidden" name="catalogId" value="@catalogId" />

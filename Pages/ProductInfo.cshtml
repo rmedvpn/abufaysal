@@ -1,0 +1,111 @@
+@page
+@using System
+@using System.Collections.Generic
+@using System.Linq
+@using System.Text.Json
+@using Faysal.Helpers
+@inject Microsoft.AspNetCore.Http.IHttpContextAccessor HttpContextAccessor
+
+@{
+    Layout = null;
+    int.TryParse(HttpContextAccessor.HttpContext?.Request.Query["id"].ToString(), out int id);
+    var catalog = ProductCatalogCache.Current;
+    var entry = id > 0 ? catalog.Products.FirstOrDefault(item =>
+        item.TryGetProperty("id", out var value) && value.TryGetInt32(out int entryId) && entryId == id) : default;
+    var placeholder = Url.Content("~/images/nopic.jpg");
+    var culture = System.Globalization.CultureInfo.GetCultureInfo("he-IL");
+
+    string ReadText(JsonElement item, string key) =>
+        item.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "";
+    OrderOptionsSnapshot? orderOptions = null;
+
+    int OptionId(JsonElement product, string field)
+    {
+        return product.TryGetProperty(field, out var value) &&
+            value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int id) ? id : 0;
+    }
+
+    string? ComponentName(string? hebrew, string? english)
+    {
+        return string.IsNullOrWhiteSpace(hebrew) ? english?.Trim() : hebrew.Trim();
+    }
+
+    string ProductComponents(JsonElement product)
+    {
+        int strainId = OptionId(product, "strain_option_id");
+        int potencyId = OptionId(product, "mixture_potency_option_id");
+        int mixtureId = OptionId(product, "mixture_option_id");
+        int paperId = OptionId(product, "paper_option_id");
+
+        if (strainId <= 0 && mixtureId <= 0 && paperId <= 0)
+            return "";
+
+        var options = orderOptions ??= OrderOptionsCache.Get();
+        var components = new List<string>(3);
+
+        if (options.StrainOptions.TryGetValue(strainId, out var strain))
+        {
+            var name = ComponentName(strain.title, strain.title_e);
+            if (!string.IsNullOrWhiteSpace(name))
+            {
+                if (options.PotencyOptions.TryGetValue(potencyId, out var potency) && potency.potency is decimal ratio)
+                {
+                    var percent = (ratio * 100m).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+                    name = percent + "% " + name;
+                }
+                components.Add(name);
+            }
+        }
+
+        if (options.MixtureOptions.TryGetValue(mixtureId, out var mixture))
+        {
+            var name = ComponentName(mixture.title, mixture.title_e);
+            if (!string.IsNullOrWhiteSpace(name)) components.Add(name);
+        }
+
+        if (options.PaperOptions.TryGetValue(paperId, out var paper))
+        {
+            var name = ComponentName(paper.title, paper.title_e);
+            if (!string.IsNullOrWhiteSpace(name)) components.Add(name);
+        }
+
+        return string.Join(", ", components);
+    }
+}
+
+@await Html.PartialAsync("/Pages/Shared/Partials/_AbuInfoStyles.cshtml")
+<section class="abuInfo" dir="rtl">
+    <img class="abuInfoLogo" src="@Url.Content("~/images/smallLogo.png")" alt="אבו פייסל" />
+    @if (entry.ValueKind != JsonValueKind.Object)
+    {
+        <p role="status">פרטי המוצר אינם זמינים.</p>
+    }
+    else
+    {
+        var title = ReadText(entry, "title");
+        var description = ReadText(entry, "description");
+        var imageUrl = Url.Page("/CatalogImage", new { kind = "product", id }) ?? placeholder;
+        <article class="abuInfoCard">
+            <h1>@title</h1>
+            <div class="abuInfoMedia">
+                <img class="abuInfoImage" src="@imageUrl" alt="" data-placeholder="@placeholder" onerror="this.onerror=null; this.src=this.dataset.placeholder;" />
+            </div>
+            @if (!string.IsNullOrWhiteSpace(description))
+            {
+                <p>@description</p>
+            }
+            @if (entry.TryGetProperty("price", out var price) && price.ValueKind == JsonValueKind.Number && price.TryGetDecimal(out decimal amount))
+            {
+                <strong><bdi>@amount.ToString("C", culture)</bdi></strong>
+            }
+        </article>
+        var components = ProductComponents(entry);
+        if (!string.IsNullOrWhiteSpace(components))
+        {
+            <section class="abuInfoCard">
+                <h2>מרכיבי המוצר</h2>
+                <p><bdi dir="rtl">@components</bdi></p>
+            </section>
+        }
+    }
+</section>

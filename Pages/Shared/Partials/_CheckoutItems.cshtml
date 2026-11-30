@@ -50,7 +50,7 @@
 
 
 
-<div class="B" style="text-align:right;">
+<div class="B" data-cart-has-items="@(cart.Count > 0 ? "true" : "false")" style="text-align:right;">
     <div class="B" style="color:#000">
         @if (cart.Count==0)
         {
@@ -92,6 +92,8 @@
                         </div>
 
                         <div class="CartRowDesc">
+                            @if (!is_actions || total_gram > 0)
+                            {
                                 <div class="CartInfoItem">נייר<div class="CartPrice"> @item.paper_title @paper_color_title</div></div>
                                 <div class="CartInfoItem">מינון<div class="CartPrice">@item.potency_title</div></div>
                                 <div class="CartInfoItem">
@@ -104,14 +106,14 @@
                                         <div class="CartGrams"> @total_mixture_gram.ToString("0.##", culture) גרם @mixture_cat_title @item.mixture_title</div>
                             }
                                 </div>
-
-
-
-
-
+                            }
+                            else if (!string.IsNullOrWhiteSpace((string?)item.strain_title))
+                            {
+                                <div class="abuCartItemDescription">@item.strain_title</div>
+                            }
 
                                 <div class="CartInfoItem" style="color:var(--green);">
-                                    מחיר לפייסל<div class="CartPrice">@unit_sale_price.ToString("C1", culture)</div>
+                                    @(is_actions && total_gram <= 0 ? "מחיר ליחידה" : "מחיר לפייסל")<div class="CartPrice">@unit_sale_price.ToString("C1", culture)</div>
                                 </div>
                              
 
@@ -130,11 +132,11 @@
                     <div class="A">
                         @if (is_actions)
                         {
-                            <img src="images/trash.png" style="float:right;height:20px;max-width:20px;" onclick="AjaxActions('CartAction', 'REMOVE','MainLoader', '@item.serial');" />
-                            <span class="CartBtn" onclick="AjaxActions('CartAction', 'ADDONE', 'MainLoader', '@item.serial');">+</span>
+                            <button type="button" class="CartBtn abuCartRemove" aria-label="הסרת פריט" onclick="AjaxActions('CartAction', 'REMOVE','MainLoader', '@item.serial');">×</button>
+                            <button type="button" aria-label="הוספת יחידה" class="CartBtn" onclick="AjaxActions('CartAction', 'ADDONE', 'MainLoader', '@item.serial');">+</button>
                             @if (item.quanOfPackages > 1)
                             {
-                                <span class="CartBtn" onclick="AjaxActions('CartAction', 'SUBONE', 'MainLoader', '@item.serial');">-</span>
+                                <button type="button" aria-label="הפחתת יחידה" class="CartBtn" onclick="AjaxActions('CartAction', 'SUBONE', 'MainLoader', '@item.serial');">-</button>
                             }
                         
                         }
@@ -167,12 +169,6 @@
             <div class="A" style="text-align:right">
                 <div class="B">
 
-                    @if (is_actions)
-                    {
-                        <button type="button" class="CartAddMoreBtn" type="button" onclick="PageLoad('ORDERS');" style="display:none;">&lt; חזרה</button>
-                    }
-                    
-                    
                     <div class="B" style="float:left">
                         <div class="B" style="text-align:right">
                             <div class="ShCartTotalContainer" style="float:left">
@@ -196,9 +192,9 @@
                         <div class="B" style="width:100%;">
                             <div class="CartTotalContainer" style="float:left">
                                 <span class="CartTotalMsg">סך הכל לתשלום</span>
-                                <button type="button" class="CartTotal">
+                                <span class="CartTotal">
                                     @order_total_including_shipping.ToString("C0", culture)
-                                </button>
+                                </span>
                             </div>
 
 
