@@ -84,11 +84,37 @@
     {
         var title = ReadText(entry, "title");
         var description = ReadText(entry, "description");
-        var imageUrl = Url.Page("/CatalogImage", new { kind = "product", id }) ?? placeholder;
-        <article class="abuInfoCard">
+        var strainId = OptionId(entry, "strain_option_id");
+        var mixtureId = OptionId(entry, "mixture_option_id");
+        using var db = Database.Open("faysal");
+        var images = new List<(string Url, string Alt)>();
+        foreach (var row in db.Query("SELECT file_id FROM dbo.ProductImages WHERE record_type=@0 AND record_id=@1 ORDER BY is_primary DESC, file_id", "product", id))
+        {
+            int fileId = (int)row.file_id;
+            var url = Url.Page("/CatalogImage", new { kind = "product", id, fileId });
+            if (url != null) images.Add((url, "תמונת המוצר"));
+        }
+        if (strainId > 0)
+        {
+            foreach (var row in db.Query("SELECT file_id FROM dbo.StrainImages WHERE strain_id=@0 AND is_deleted=0 AND is_show=1 AND DATALENGTH(fileContent)>0 ORDER BY is_primary DESC, file_id", strainId))
+            {
+                int fileId = (int)row.file_id;
+                images.Add((Url.Content("~/pImgView") + "?id=" + fileId, "תמונת הזן"));
+            }
+        }
+        if (mixtureId > 0 && db.QueryValue<int>("SELECT COUNT(*) FROM dbo.mixtureOptions WHERE id=@0 AND DATALENGTH(fileContent)>0", mixtureId) > 0)
+        {
+            images.Add((Url.Content("~/MixOptImgView") + "?id=" + mixtureId, "תמונת הפארש"));
+        }
+        if (images.Count == 0) images.Add((placeholder, "תמונה אינה זמינה"));
+        <article class="abuInfoCard abuProductInfoSection">
             <h1>@title</h1>
-            <div class="abuInfoMedia">
-                <img class="abuInfoImage" src="@imageUrl" alt="" data-placeholder="@placeholder" onerror="this.onerror=null; this.src=this.dataset.placeholder;" />
+            <div class="abuProductGallery" tabindex="0" role="region" aria-label="גלריית תמונות המוצר">
+                @foreach (var image in images)
+                {
+                    <img class="abuInfoImage" src="@image.Url" alt="@image.Alt" loading="lazy"
+                         data-placeholder="@placeholder" onerror="this.onerror=null; this.src=this.dataset.placeholder;" />
+                }
             </div>
             @if (!string.IsNullOrWhiteSpace(description))
             {
@@ -102,10 +128,86 @@
         var components = ProductComponents(entry);
         if (!string.IsNullOrWhiteSpace(components))
         {
-            <section class="abuInfoCard">
+            <section class="abuInfoCard abuProductInfoSection">
                 <h2>מרכיבי המוצר</h2>
                 <p><bdi dir="rtl">@components</bdi></p>
             </section>
         }
+        if (strainId > 0)
+        {
+            var feedbacks = db.Query("SELECT nick, rating, comment, ts FROM strainsFeedbacks WHERE strain_id=@0 AND is_public=1 AND is_publish=1 ORDER BY ts DESC", strainId).ToList();
+            var ratings = feedbacks.Select(row => Convert.ToInt32((object?)row.rating)).Where(score => score >= 1 && score <= 10).ToList();
+            var scoreText = ratings.Count > 0 ? ratings.Average().ToString("0.#", culture) + "/10" : "—";
+            <template data-product-reviews data-rating="@scoreText">
+                <section class="abuInfo abuProductReviews">
+                    <div>
+                        <h2>חוות דעת על הזן</h2>
+                        @if (feedbacks.Count == 0)
+                        {
+                            <p>אין עדיין חוות דעת על הזן.</p>
+                        }
+                        @foreach (var feedback in feedbacks)
+                        {
+                            int.TryParse(Convert.ToString((object?)feedback.rating), out int rating);
+                            <article class="abuProductReview">
+                                <div class="abuInfoReviewHeader">
+                                    <strong>@feedback.nick</strong>
+                                    @if (rating > 0)
+                                    {
+                                        <span class="abuInfoStars" role="img" aria-label="@($"דירוג {rating} מתוך 10")">@(new string('★', Math.Min(rating, 10)))</span>
+                                    }
+                                </div>
+                                <p>@feedback.comment</p>
+                                @if (feedback.ts is DateTime date)
+                                {
+                                    <time class="abuInfoMeta" datetime="@date.ToString("yyyy-MM-dd")">@date.ToString("dd/MM/yyyy")</time>
+                                }
+                            </article>
+                        }
+                    </div>
+                </section>
+            </template>
+        }
     }
 </section>
+
+
+<style>
+    .abuInfo .abuProductInfoSection {
+        border: 0;
+        padding: 0;
+    }
+
+    .abuProductGallery {
+        display: flex;
+        gap: 12px;
+        overflow-x: auto;
+        scroll-snap-type: x mandatory;
+        overscroll-behavior-inline: contain;
+        margin-block: 12px;
+    }
+
+        .abuProductGallery .abuInfoImage {
+            flex: 0 0 100%;
+            height: clamp(150px, 48vw, 240px);
+            scroll-snap-align: start;
+            background: transparent;
+        }
+
+    .abuProductReviews {
+        padding-bottom: 0;
+    }
+
+    .abuProductReview {
+        padding-block: 8px;
+    }
+
+    .catalogBundleHeader .abuProductReviewsToggle {
+        min-height: 44px;
+        margin-inline-start: 8px;
+        padding: 0 8px;
+        color: #fff;
+        font-size: 14px;
+        white-space: nowrap;
+    }
+</style>

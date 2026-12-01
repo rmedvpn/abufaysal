@@ -67,90 +67,167 @@
 
 <section class="abuCatalog" data-order-view="catalog" data-catalog-cart-url="@catalogCartUrl" data-cart-count="@cart.ItemCount" data-cart-total="@cart.OrderTotal.ToString(System.Globalization.CultureInfo.InvariantCulture)">
     <div class="abuCatalogInner">
-            <div class="abuCatalogLogo">
-                <img src="@Url.Content("~/images/smallLogo.png")" alt="אבו פייסל" />
-            </div>
-            @{
-                var customOrderUrl = Url.Page("/CustomOrder");
-                var catalog = ProductCatalogCache.Current;
-                var catalogGroups = new[]
-                {
+        <div class="abuCatalogLogo">
+            <img src="@Url.Content("~/images/smallLogo.png")" alt="אבו פייסל" />
+        </div>
+        @{
+            var customOrderUrl = Url.Page("/CustomOrder");
+            var catalog = ProductCatalogCache.Current;
+            var catalogGroups = new[]
+            {
                     (Title: "חבילות", Kind: "bundle", Items: catalog.Bundles),
                     (Title: "מוצרים", Kind: "product", Items: catalog.Products)
                 };
+        }
+
+        <section dir="rtl" class="abuCatalogGroup">
+            <h2 class="abuCatalogHeading">צרו את אבו פייסל שלכם</h2>
+            <article dir="rtl" class="abuCatalogCard">
+                <img src="@Url.Content("~/images/nopic.jpg")" alt="" class="abuCatalogPhoto" />
+                <div class="abuCatalogDetails">
+                    <div>אנחנו מכינים לכם אותו בהתאמה אישית</div>
+                    <div class="abuCatalogActions">
+                        <button type="button" onclick="sbload('SubMenu','@customOrderUrl');" class="abuCatalogPrice" style="margin-inline-start:auto;">להתאמה אישית</button>
+                    </div>
+                </div>
+            </article>
+        </section>
+
+        @foreach (var group in catalogGroups)
+        {
+            if (group.Items.Count == 0)
+            {
+                continue;
             }
 
             <section dir="rtl" class="abuCatalogGroup">
-                <h2 class="abuCatalogHeading">צרו את אבו פייסל שלכם</h2>
-                <article dir="rtl" class="abuCatalogCard">
-                    <img src="@Url.Content("~/images/nopic.jpg")" alt="" class="abuCatalogPhoto" />
-                    <div class="abuCatalogDetails">
-                        <div>אנחנו מכינים לכם אותו בהתאמה אישית</div>
-                        <div class="abuCatalogActions">
-                            <button type="button" onclick="sbload('SubMenu','@customOrderUrl');" class="abuCatalogPrice" style="margin-inline-start:auto;">להתאמה אישית</button>
-                        </div>
-                    </div>
-                </article>
-            </section>
+                <h2 class="abuCatalogHeading">@group.Title</h2>
+                <div class="abuCatalogGrid">
+                    @foreach (var entry in group.Items)
+                    {
+                        int catalogId = entry.GetProperty("id").GetInt32();
+                        string cartKey = group.Kind + ":" + catalogId;
+                        string components = group.Kind == "product" ? ProductComponents(entry) : "";
+                        cart.CatalogQuantities.TryGetValue(cartKey, out long inCart);
+                        string title = entry.TryGetProperty("title", out var titleValue) ? titleValue.GetString() ?? "" : "";
+                        string description = entry.TryGetProperty("description", out var descriptionValue) ? descriptionValue.GetString() ?? "" : "";
+                        string priceText = entry.TryGetProperty("price", out var priceValue) && priceValue.TryGetDecimal(out var price) ? price.ToString("C", culture) : "";
 
-            @foreach (var group in catalogGroups)
-            {
-                if (group.Items.Count == 0)
-                {
-                    continue;
-                }
+                        var infoPage = group.Kind == "bundle" ? "/BundleInfo" : "/ProductInfo";
+                        var infoUrl = Url.Page(infoPage, new { id = catalogId });
 
-                <section dir="rtl" class="abuCatalogGroup">
-                    <h2 class="abuCatalogHeading">@group.Title</h2>
-                    <div class="abuCatalogGrid">
-                        @foreach (var entry in group.Items)
-                        {
-                            int catalogId = entry.GetProperty("id").GetInt32();
-                            string cartKey = group.Kind + ":" + catalogId;
-                            string components = group.Kind == "product" ? ProductComponents(entry) : "";
-                            cart.CatalogQuantities.TryGetValue(cartKey, out long inCart);
-                            string title = entry.TryGetProperty("title", out var titleValue) ? titleValue.GetString() ?? "" : "";
-                            string description = entry.TryGetProperty("description", out var descriptionValue) ? descriptionValue.GetString() ?? "" : "";
-                            string priceText = entry.TryGetProperty("price", out var priceValue) && priceValue.TryGetDecimal(out var price) ? price.ToString("C", culture) : "";
+                        var isBundle = group.Kind == "bundle";
+                        var barUrl = isBundle ? Url.Page("/BundleSelection", new { id = catalogId }) : infoUrl;
 
-                            <article dir="rtl" class="abuCatalogCard">
-                                <img src="@Url.Page("/CatalogImage", new { kind = group.Kind, id = catalogId })" alt="" loading="lazy" decoding="async" class="abuCatalogPhoto" />
-                                <div class="abuCatalogDetails">
-                                    <div class="abuCatalogTitleRow">
-                                        <strong>@title</strong>
-                                    </div>
-                                    @if (components.Length > 0)
-                                    {
-                                        <div class="abuCatalogComponents"><bdi dir="rtl">@components</bdi></div>
-                                    }
-                                    @if (!string.IsNullOrWhiteSpace(description))
-                                    {
-                                        <div>@description</div>
-                                    }
-                                    <div class="abuCatalogActions">
-                                        <span data-catalog-quantity="@cartKey" role="status" hidden="@(inCart <= 0)" class="abuCatalogQuantity">@inCart יח' בהזמנה</span>
-                                        @if (group.Kind == "bundle")
-                                        {
-                                            var bundleUrl = Url.Page("/BundleSelection", new { id = catalogId });
-                                            <button type="button" data-url="@bundleUrl" style="margin-inline-start:auto;" aria-label="@($"לבחירת מוצרים: {title} {priceText}")" onclick="OpenCatalogBundle(this)" class="abuCatalogPrice"><bdi>@(string.IsNullOrWhiteSpace(priceText) ? "לבחירת מוצרים" : priceText)</bdi></button>
-                                        }
-                                        else
-                                        {
-                                            <form method="post" style="margin-inline-start:auto;" action="@catalogCartUrl" onsubmit="event.preventDefault(); SubmitCatalogBarItem(this);">
-                                                @Html.AntiForgeryToken()
-                                                <input type="hidden" name="catalogKind" value="product" />
-                                                <input type="hidden" name="catalogId" value="@catalogId" />
-                                                <button type="submit" aria-label="@($"הוספה לסל: {title} {priceText}")" class="abuCatalogPrice"><bdi>@(string.IsNullOrWhiteSpace(priceText) ? "הוספה לסל" : priceText)</bdi></button>
-                                                <div role="status" data-catalog-status></div>
-                                            </form>
-                                        }
+                        <article dir="rtl" class="abuCatalogCard abuCatalogBarCard"
+                                 onclick="if (!event.target.closest('button')) this.querySelector('.abuCatalogPrice').click();">
+                            <img src="@Url.Page("/CatalogImage", new { kind = group.Kind, id = catalogId })" alt="" loading="lazy" decoding="async" class="abuCatalogPhoto" />
+                            <div class="abuCatalogDetails">
+                                <div class="abuCatalogTitleRow">
+                                    <strong>@title</strong>
+                                </div>
+                                @if (components.Length > 0)
+                                {
+                                    <div class="abuCatalogComponents"><bdi dir="rtl">@components</bdi></div>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(description))
+                                {
+                                    <div>@description</div>
+                                }
+                                <div class="abuCatalogActions">
+                                    <span data-catalog-quantity="@cartKey" role="status" hidden="@(inCart <= 0)" class="abuCatalogQuantity">@inCart יח' בהזמנה</span>
+                                    <div class="abuCatalogItemButtons">
+                                        <button type="button" class="abuCatalogInfoButton" data-url="@barUrl" data-info-url="@infoUrl"
+                                                aria-label="@($"מידע על {title}")" onclick="OpenCatalogBundle(this, true)">
+                                            ?
+                                        </button>
+                                        <button type="button" class="abuCatalogPrice" data-url="@barUrl" data-info-url="@infoUrl"
+                                                aria-label="@($"פתיחת {title}")" onclick="OpenCatalogBundle(this, @(!isBundle ? "true" : "false"))">
+                                            <bdi>@(string.IsNullOrWhiteSpace(priceText) ? "פתיחה" : priceText)</bdi>
+                                        </button>
                                     </div>
                                 </div>
-                            </article>
-                        }
-                    </div>
-                </section>
-            }
+                            </div>
+                            <template class="abuCatalogInfoAction">
+                                @if (isBundle)
+                                {
+                                    <button class="catalogBundleSubmit" type="button" data-choose-bundle>לבחירת מוצרים</button>
+                                }
+                                else
+                                {
+                                    <form class="catalogBundleForm abuCatalogInfoFooter" action="@catalogCartUrl" method="post" onsubmit="event.preventDefault(); SubmitCatalogBarItem(this);">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="catalogKind" value="product" />
+                                        <input type="hidden" name="catalogId" value="@catalogId" />
+                                        <div class="catalogBundleHeader" role="status" data-catalog-status></div>
+                                        <button class="catalogBundleSubmit" type="submit">
+                                            הוספה לסל
+                                            @if (!string.IsNullOrWhiteSpace(priceText))
+                                            {
+                                                <bdi>@priceText</bdi>
+                                            }
+                                        </button>
+                                    </form>
+                                }
+                            </template>
+                        </article>
+                    }
+                </div>
+            </section>
+        }
 
     </div>
 </section>
+
+
+<style>
+    .abuCatalogBarCard {
+        cursor: pointer;
+    }
+
+    .catalogBundleBody.abuCatalogBarInfo .abuInfo {
+        padding: 0;
+    }
+
+    .catalogBundleBody.abuCatalogBarInfo .abuInfoLogo,
+    .catalogBundleBody.abuCatalogProductInfo .abuInfo h1,
+    .catalogBundleBody.abuCatalogProductInfo .abuInfoCard > strong {
+        display: none;
+    }
+
+    .catalogBundleBody.abuCatalogProductInfo .abuInfoCard:first-of-type {
+        margin-top: 0;
+    }
+
+    .catalogBundleForm.abuCatalogInfoFooter {
+        flex: none;
+    }
+
+    .abuCatalogInfoFooter [data-catalog-status]:empty {
+        display: none;
+    }
+
+    .abuCatalogItemButtons {
+        display: flex;
+        align-items: flex-start;
+        gap: 6px;
+        margin-inline-start: auto;
+    }
+
+    .abuCatalogInfoButton {
+        min-width: 42px;
+        min-height: 42px;
+        border: 1px solid var(--abu-border, #dce7df);
+        border-radius: 9px;
+        background: var(--abu-soft, #f2f7f4);
+        color: var(--abu-brand, #104638);
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+    }
+
+        .abuCatalogInfoButton:focus-visible {
+            outline: 2px solid var(--abu-brand, #104638);
+            outline-offset: 2px;
+        }
+</style>

@@ -241,17 +241,20 @@ async function RefreshCatalogBar(catalog) {
     }
 }
 
-async function OpenCatalogBundle(trigger) {
+async function OpenCatalogBundle(trigger, showDetails = false) {
     const catalog = trigger.closest('[data-order-view="catalog"]');
-    if (!catalog || !trigger.dataset.url) return;
+    const url = showDetails ? trigger.dataset.infoUrl : trigger.dataset.url;
+    if (!catalog || !url) return;
+    const card = trigger.closest(".abuCatalogCard");
+    const itemTitle = card?.querySelector(".abuCatalogDetails strong")?.textContent.trim();
 
     CloseCatalogBundle(false);
-    const picker = { catalog, trigger, request: new AbortController() };
+    const picker = { catalog, trigger, itemTitle, request: new AbortController() };
     catalogBundlePicker = picker;
 
     const panel = document.getElementById("CatalogBundlePanel");
     const content = document.getElementById("CatalogBundleContent");
-    document.getElementById("CatalogBundlePanelTitle").textContent = "בחירת מוצרים לחבילה";
+    document.getElementById("CatalogBundlePanelTitle").textContent = showDetails ? (itemTitle || "פרטים") : "בחירת מוצרים לחבילה";
     const status = document.createElement("div");
     status.className = "catalogBundleBody";
     status.setAttribute("role", "status");
@@ -262,19 +265,33 @@ async function OpenCatalogBundle(trigger) {
     document.getElementById("CatalogBundleClose").focus({ preventScroll: true });
 
     try {
-        const response = await fetch(trigger.dataset.url, {
+        const response = await fetch(url, {
             signal: picker.request.signal,
             headers: { "X-Requested-With": "XMLHttpRequest" }
         });
         if (!response.ok) throw new Error("Bundle could not load.");
         const html = await response.text();
-        if (catalogBundlePicker === picker) {
+        if (catalogBundlePicker !== picker) return;
+
+        if (showDetails) {
+            status.removeAttribute("role");
+            status.classList.add("abuCatalogBarInfo");
+            status.classList.toggle("abuCatalogProductInfo", trigger.dataset.url === trigger.dataset.infoUrl);
+            status.innerHTML = html;
+            const template = card?.querySelector(".abuCatalogInfoAction");
+            if (template && status.querySelector(".abuInfo h1")) {
+                content.appendChild(template.content.cloneNode(true));
+                const choose = content.querySelector("[data-choose-bundle]");
+                if (choose) choose.onclick = () => OpenCatalogBundle(trigger);
+            }
+            MountProductReviewsToggle(status);
+        } else {
             content.innerHTML = html;
             const title = content.querySelector("[data-bundle-picker-title]")?.dataset.bundlePickerTitle;
             if (title) document.getElementById("CatalogBundlePanelTitle").textContent = title;
         }
     } catch {
-        if (catalogBundlePicker === picker) status.textContent = "לא ניתן לטעון את החבילה. נא לנסות שוב.";
+        if (catalogBundlePicker === picker) status.textContent = "לא ניתן לטעון את הפרטים. נא לנסות שוב.";
     }
 }
 
@@ -305,12 +322,69 @@ async function OpenBundleProductInfo(trigger) {
         });
         if (!response.ok) throw new Error("Product info could not load.");
         const html = await response.text();
-        if (catalogBundlePicker === picker && picker.productInfo === info) view.innerHTML = html;
+        if (catalogBundlePicker === picker && picker.productInfo === info) {
+            view.innerHTML = html;
+            MountProductReviewsToggle(view);
+        }
     } catch {
         if (catalogBundlePicker === picker && picker.productInfo === info) {
             view.textContent = "לא ניתן לטעון את פרטי המוצר.";
         }
     }
+}
+
+function MountProductReviewsToggle(view) {
+    const template = view.querySelector("template[data-product-reviews]");
+    if (!template) return;
+
+    const title = document.getElementById("CatalogBundlePanelTitle");
+    const panel = document.getElementById("CatalogBundlePanel");
+    const content = document.getElementById("CatalogBundleContent");
+    const button = document.createElement("button");
+    const reviews = template.content.firstElementChild.cloneNode(true);
+    reviews.id = "AbuProductReviews";
+    button.type = "button";
+    button.className = "abuProductReviewsToggle";
+    button.textContent = "★ " + template.dataset.rating;
+    button.setAttribute("aria-label", "חוות דעת על הזן, דירוג " + template.dataset.rating);
+    button.setAttribute("aria-controls", reviews.id);
+    button.setAttribute("aria-expanded", "false");
+
+    const original = [...view.children].filter(element => element.tagName !== "STYLE");
+    const footer = [...content.children].filter(element => element !== view);
+    const displays = [...original, ...footer].map(element => [element, element.style.display]);
+    let open = false;
+    let switching = false;
+    let scrollTop = 0;
+
+    async function animate(frames) {
+        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || !panel.animate) return;
+        await panel.animate(frames, { duration: 150, easing: "ease-in-out" }).finished.catch(() => { });
+    }
+
+    button.onclick = async () => {
+        if (switching) return;
+        switching = true;
+        await animate([{ transform: "translateY(0)" }, { transform: "translateY(110%)" }]);
+        if (!button.isConnected || !view.isConnected) return;
+
+        open = !open;
+        button.setAttribute("aria-expanded", String(open));
+        if (open) {
+            scrollTop = view.scrollTop;
+            for (const [element] of displays) element.style.display = "none";
+            view.appendChild(reviews);
+            view.scrollTop = 0;
+        } else {
+            reviews.remove();
+            for (const [element, display] of displays) element.style.display = display;
+            view.scrollTop = scrollTop;
+        }
+
+        await animate([{ transform: "translateY(110%)" }, { transform: "translateY(0)" }]);
+        switching = false;
+    };
+    title.appendChild(button);
 }
 
 function CloseBundleProductInfo() {
@@ -344,9 +418,10 @@ function CloseCatalogBundle(restoreFocus = true) {
 }
 
 async function SubmitCatalogBarItem(form) {
-    const bundle = form.dataset.catalogBundle === "true";
-    const picker = bundle ? catalogBundlePicker : null;
-    const catalog = bundle ? picker?.catalog : form.closest('[data-order-view="catalog"]');
+    const picker = form.closest("#CatalogBundleContent") ? catalogBundlePicker : null;
+    const catalog = picker?.catalog ?? form.closest('[data-order-view="catalog"]');
+    const itemTitle = picker?.itemTitle ??
+        form.closest(".abuCatalogCard")?.querySelector(".abuCatalogDetails strong")?.textContent.trim();
     const button = form.querySelector('button[type="submit"]');
     if (!catalog || button.disabled) return;
     const status = form.querySelector("[data-catalog-status]");
@@ -380,8 +455,6 @@ async function SubmitCatalogBarItem(form) {
 
         ApplyCatalogBarSummary(catalog, response, JSON.parse(result));
         if (picker && catalogBundlePicker === picker) CloseCatalogBundle();
-        const card = (bundle ? picker.trigger : form).closest(".abuCatalogCard");
-        const itemTitle = card?.querySelector(".abuCatalogDetails strong")?.textContent.trim();
         BarNotify(itemTitle ? `${itemTitle} התווסף להזמנה` : "הפריט התווסף להזמנה", 1);
     } catch {
         status.textContent = "לא התקבל אישור מהשרת. בדקו את הסל לפני ניסיון נוסף.";
