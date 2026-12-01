@@ -1,4 +1,4 @@
-﻿@using System.Globalization
+@using System.Globalization
 @using System.Text.Json
 @using Faysal.Helpers
 @inject IHttpContextAccessor HttpContextAccessor
@@ -65,7 +65,8 @@
     decimal free_shipping_marker = 0;
     decimal free_shipping_deficit = 0;
 
-    bool isLiveCart = callingPage == "CART" && order_id <= 0;
+    bool isStorefrontReview = callingPage == "ORDERREVIEW" && ViewData["IsCartCheckoutReview"] is true;
+    bool useStorefrontCards = order_id <= 0 && (callingPage == "CART" || isStorefrontReview);
     string noPicture = Url.Content("~/images/nopic.jpg");
     bool is_actions = false;
     if (callingPage == "CART")
@@ -116,21 +117,25 @@
                     catch { }
 
                     JsonElement products = default;
-                    var snapshot = isLiveCart ? ReadCartCatalogItem((string?)item.CatalogItemJson) : default;
+                    var snapshot = useStorefrontCards ? ReadCartCatalogItem((string?)item.CatalogItemJson) : default;
                     string kind = ReadCatalogText(snapshot, "kind");
                     bool isBundle = kind == "bundle";
                     bool hasBundleProducts = isBundle && snapshot.TryGetProperty("products", out products) &&
                         products.ValueKind == JsonValueKind.Array && products.GetArrayLength() > 0;
-                    bool isCustomCartItem = isLiveCart && kind != "product" && !isBundle && total_gram > 0;
-                    bool showPricePerFaysal = isLiveCart && kind == "product" && total_gram > 0;
+                    bool isCustomCartItem = useStorefrontCards && kind != "product" && !isBundle && total_gram > 0;
+                    bool showPricePerFaysal = isCustomCartItem || (useStorefrontCards && kind == "product" && total_gram > 0);
+                    int strainId = isCustomCartItem ? Convert.ToInt32((object?)item.strain_option_id) : 0;
+                    string strainImage = strainId > 0
+                        ? Url.Page("/pImgView", new { strain_id = strainId, size = "tn" }) ?? noPicture
+                        : noPicture;
                     int catalogId = ReadCatalogId(snapshot);
                     string thumbnail = catalogId > 0 && (kind == "product" || isBundle)
                         ? Url.Page("/CatalogImage", new { kind, id = catalogId }) ?? noPicture
-                        : noPicture;
+                        : strainImage;
 
-                    <div class="CartRow @(isLiveCart ? "abuCartCard" : "") @(isBundle ? "abuCartBundleCard" : "")">
+                    <div class="CartRow @(useStorefrontCards ? "abuCartCard" : "") @(isBundle ? "abuCartBundleCard" : "")">
                     <div class="B">
-                        @if (isLiveCart)
+                        @if (useStorefrontCards)
                         {
                             <div class="abuCartCardHeader">
                                 <img class="abuCartThumbnail" src="@thumbnail" alt="" width="60" height="60" loading="lazy" />
@@ -176,14 +181,6 @@
                                             string paperTitle = $"{paper?.title} {paperColor?.title}".Trim();
                                             string mixtureTitle = $"{mixture?.cat_title} {mixture?.title}".Trim();
                                             string description = ReadCatalogText(product, "description");
-                                            int units = quantity?.quan ?? 0;
-                                            decimal? bundleProductPrice = product.ValueKind == JsonValueKind.Object &&
-                                                product.TryGetProperty("price", out var productPrice) &&
-                                                productPrice.ValueKind == JsonValueKind.Number &&
-                                                productPrice.TryGetDecimal(out var packagePrice)
-                                                    ? packagePrice
-                                                    : (decimal?)null;
-
                                             <li style="display:block; min-width:0; padding:10px;">
                                                 <div class="abuCartCardHeader">
                                                     <img class="abuCartThumbnail" src="@productImage" alt="" width="48" height="48" loading="lazy" />
@@ -251,21 +248,11 @@
                                                 {
                                                     <div class="abuCartItemDescription">@description</div>
                                                 }
-                                                @if (bundleProductPrice is decimal componentPrice)
-                                                {
-                                                    <div class="abuCartBundlePrice">
-                                                        @if (units > 0)
-                                                        {
-                                                            <small><bdi>@((componentPrice / units).ToString("C1", culture))</bdi> מחיר לפייסל</small>
-                                                        }
-                                                        <strong><bdi>@componentPrice.ToString("C0", culture)</bdi></strong>
-                                                    </div>
-                                                }
                                             </li>
                                         }
                                     </ol>
                                 }
-                                else if (!is_actions || total_gram > 0)
+                                else if (!useStorefrontCards || total_gram > 0)
                                 {
                                     bool isPreconfigured = kind == "product" &&
                                         snapshot.TryGetProperty("product", out var catalogProduct) &&
@@ -273,12 +260,15 @@
                                         catalogProduct.TryGetProperty("is_preconfigured", out var preset) &&
                                         preset.ValueKind == JsonValueKind.True;
 
-                                    <div class="CartInfoItem">
-                                        נייר<div class="CartPrice">@item.paper_title @paper_color_title</div>
-                                    </div>
-                                    <div class="CartInfoItem">
-                                        מינון<div class="CartPrice">@item.potency_title</div>
-                                    </div>
+                                    @if (!isCustomCartItem)
+                                    {
+                                        <div class="CartInfoItem">
+                                            נייר<div class="CartPrice">@item.paper_title @paper_color_title</div>
+                                        </div>
+                                        <div class="CartInfoItem">
+                                            מינון<div class="CartPrice">@item.potency_title</div>
+                                        </div>
+                                    }
 
                                     @if (isPreconfigured)
                                     {
@@ -298,16 +288,20 @@
                                         decimal strainPrice = Convert.ToDecimal((object?)item.potent_price);
                                         decimal mixturePrice = Convert.ToDecimal((object?)item.mixture_price);
                                         decimal laborCharge = Convert.ToDecimal((object?)item.quan_labor_charge);
-                                        int strainId = Convert.ToInt32((object?)item.strain_option_id);
-                                        string strainImage = strainId > 0
-                                            ? Url.Page("/pImgView", new { strain_id = strainId, size = "tn" }) ?? noPicture
-                                            : noPicture;
                                         string mixtureImage = mixture_option_id > 0
                                             ? Url.Page("/MixOptImgView", new { id = mixture_option_id }) ?? noPicture
                                             : noPicture;
 
                                         <div class="abuCartCustomSpecs" dir="rtl">
                                             <div class="abuCartSpecTitle">מפרט טכני</div>
+                                            <div class="abuCartSpecRow abuCartSpecOption">
+                                                <strong>נייר</strong>
+                                                <span>@item.paper_title @paper_color_title</span>
+                                            </div>
+                                            <div class="abuCartSpecRow abuCartSpecOption">
+                                                <strong>מינון</strong>
+                                                <span>@item.potency_title</span>
+                                            </div>
                                             <div class="abuCartSpecWeight">@total_gram.ToString("0.##", culture) גרם קססה סה"כ</div>
                                             <div class="abuCartSpecRow">
                                                 <span class="abuCartSpecComponent">
@@ -351,15 +345,22 @@
                                 <div class="abuCartItemDescription">@item.strain_title</div>
                             }
 
-                            @if (!showPricePerFaysal)
+                            @if ((isBundle || isCustomCartItem) && item.quanOfPackages > 1)
+                            {
+                                <div class="CartInfoItem abuCartPackagePrice">
+                                    <span>מחיר</span>
+                                    <div class="CartPrice"><strong><bdi>@item.sale_price.ToString("C1", culture)</bdi></strong></div>
+                                </div>
+                            }
+                            else if (!isBundle && !showPricePerFaysal)
                             {
                                 <div class="CartInfoItem" style="color:var(--green);">
-                                    @(is_actions && total_gram <= 0 ? "מחיר ליחידה" : "מחיר לפייסל")<div class="CartPrice">@unit_sale_price.ToString("C1", culture)</div>
+                                    @(useStorefrontCards && total_gram <= 0 ? "מחיר ליחידה" : "מחיר לפייסל")<div class="CartPrice">@unit_sale_price.ToString("C1", culture)</div>
                                 </div>
                             }
                              
 
-                            @if (item.quanOfPackages > 1)
+                            @if (!isBundle && !isCustomCartItem && item.quanOfPackages > 1)
                             {
                                 <div class="CartInfoItem">
                                     מחיר
@@ -371,7 +372,7 @@
                     </div>
 
                     
-                    <div class="A @(isLiveCart ? "abuCartCardFooter" : "")">
+                    <div class="A @(useStorefrontCards ? "abuCartCardFooter" : "")">
                         @if (is_actions)
                         {
                             <button type="button" class="CartBtn abuCartRemove" aria-label="הסרת פריט" onclick="AjaxActions('CartAction', 'REMOVE','MainLoader', '@item.serial');">×</button>
@@ -384,15 +385,19 @@
                         }
                         
                         <div class="CartIemPrice">
-                            @if (showPricePerFaysal)
-                            {
-                                <small class="abuCartUnitPrice"><bdi>@unit_sale_price.ToString("C1", culture)</bdi> מחיר לפייסל</small>
-                            }
                             @if (item.quanOfPackages > 1)
                             {
                                 <span>@item.quanOfPackages יחידות - </span>
                             }
+                            else if (isBundle && item.quanOfPackages == 1)
+                            {
+                                <small class="abuCartUnitPrice">מחיר</small>
+                            }
                             <b>@item_total.ToString("C0", culture)</b>
+                            @if (showPricePerFaysal)
+                            {
+                                <small class="abuCartUnitPrice abuCartPricePerFaysal"><bdi>@unit_sale_price.ToString("C1", culture)</bdi> מחיר לפייסל</small>
+                            }
                         </div>
 
                     </div>
@@ -410,7 +415,7 @@
             }
             order_total_including_shipping = order_total + shipping_charge;
 
-            if (isLiveCart)
+            if (useStorefrontCards)
             {
                 string shippingLabel = shipping_charge > 0
                     ? $"עלות משלוח {shipping_charge.ToString("C0", culture)}"
@@ -468,7 +473,7 @@
     db.Close();
 }
 
-@if (isLiveCart)
+@if (useStorefrontCards)
 {
     <style>
         .abuCartPage .abuCartCard {
@@ -531,31 +536,28 @@
             overflow-wrap: anywhere;
         }
 
-        .abuCartUnitPrice,
-        .abuCartBundlePrice {
+        .abuCartPackagePrice > span {
+            font-weight: 400;
+        }
+
+        .abuCartPackagePrice .CartPrice strong {
+            color: var(--abu-brand, #104638);
+            font-weight: 700;
+        }
+
+        .abuCartUnitPrice {
             display: inline-flex;
             align-items: baseline;
             gap: 4px;
+            margin-inline-end: 6px;
             font-size: .75rem;
             font-weight: 500;
         }
 
-        .abuCartBundlePrice {
-            display: flex;
-            justify-content: flex-end;
-            margin-block-start: 6px;
-        }
-
-        .abuCartBundlePrice small {
-            font-size: inherit;
-        }
-
-        .abuCartBundlePrice strong {
-            font-size: .875rem;
-        }
-
-        .abuCartUnitPrice {
-            margin-inline-end: 6px;
+        .abuCartPricePerFaysal {
+            display: block;
+            margin-block-start: 2px;
+            margin-inline-end: 0;
         }
 
         .abuCartCustomSpecs {
@@ -587,6 +589,11 @@
             gap: 8px;
             padding-block: 5px;
             border-block-start: 1px solid var(--abu-border, #dce7df);
+        }
+
+        .abuCartSpecOption span {
+            min-width: 0;
+            overflow-wrap: anywhere;
         }
 
         .abuCartSpecRow:last-child {

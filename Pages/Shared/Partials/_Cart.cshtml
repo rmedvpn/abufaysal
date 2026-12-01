@@ -1,10 +1,9 @@
-﻿@using Faysal.Helpers
+@using Faysal.Helpers
 
 @{
     Layout = null;
 
     ViewData["callingPage"] = "CART";
-    ViewData["CartCheckoutFormId"] = "AbuCartCheckoutForm";
 }
 <section class="abuCartPage" data-order-view="cart" dir="rtl">
     <div class="abuCartInner">
@@ -19,12 +18,5 @@
             @await Html.PartialAsync("Shared/Partials/_CheckoutItems")
         </div>
 
-        <div id="CartCheckoutDiv" style="display:none">
-            <button type="button" class="accordion" id="AccCartCheckout" style="display:none"></button>
-            <div class="panel" style="padding:0;margin:0">
-                @await Html.PartialAsync("Shared/Partials/_CartCheckout")
-            </div>
-        </div>
-        <div class="regErrMsg2" id="ErrorMsgDiv" role="status"></div>
     </div>
 </section>

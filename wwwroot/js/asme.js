@@ -97,6 +97,9 @@ function AjaxActions(field, value, loader_element, param1, param2, param3, param
     console.log(theHandler);
 
     var formData = new FormData();
+    const storefrontReview = field === "PlaceOrder"
+        ? document.getElementById(param1)?.closest('[data-order-view="review"]')
+        : null;
 
     if (document.getElementById(loader_element)) {
         showElement(loader_element);
@@ -128,6 +131,12 @@ function AjaxActions(field, value, loader_element, param1, param2, param3, param
 
     var xmlhttp = new XMLHttpRequest();
     xmlhttp.onreadystatechange = function () {
+        if (this.readyState === 4 && this.status !== 200 && storefrontReview) {
+            hideElement(loader_element);
+            delete storefrontReview.dataset.submitting;
+            UpdateSiteBottomBar(controller.getActiveSlidebar());
+            Notify("לא ניתן לשלוח את ההזמנה. נא לנסות שוב.", 3);
+        }
         if (this.readyState == 4 && this.status == 200) {
             if (document.getElementById(loader_element)) {
                 hideElement(loader_element);
@@ -239,6 +248,16 @@ function AjaxActions(field, value, loader_element, param1, param2, param3, param
 
 
                 case "PlaceOrder":
+                    if (storefrontReview) {
+                        if (!theRes.startsWith("!$!")) {
+                            location.assign(new URL("OrderThankYou", document.baseURI));
+                        } else {
+                            delete storefrontReview.dataset.submitting;
+                            UpdateSiteBottomBar(controller.getActiveSlidebar());
+                            Notify(theRes.slice(3), 1);
+                        }
+                        break;
+                    }
                     if (!theRes.startsWith("!$!")) {
                         sbload(GetStorefrontChildSidebar() || 'SubMenu', 'OrderThankYou', '', 'CalcItemCostForm');
 

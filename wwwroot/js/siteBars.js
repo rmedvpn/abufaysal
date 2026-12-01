@@ -34,6 +34,7 @@ const SiteTopBarButtons = {
 const SiteTopBarConfig = {
     default: { right: ["member"], center: [], left: ["home"] },
     home: { right: [], center: [], left: ["notifications"] },
+    "thank-you": { right: [], center: [], left: [] },
     builder: { right: ["back"], center: [], left: ["notifications"] },
     StorefrontSb: { right: ["back"], center: [], left: ["notifications"] },
     sidebar: { right: ["back"], center: [], left: ["home"] }
@@ -71,7 +72,8 @@ function UpdateSiteTopBar(sidebar) {
 
     const content = document.getElementById(sidebar ? sidebar + "Content" : "MainBodyContent");
     const orderView = content?.querySelector("[data-order-view]");
-    if (!sidebar && orderView) view = "builder";
+    if (orderView?.dataset.orderView === "thank-you") view = "thank-you";
+    else if (!sidebar && orderView) view = "builder";
     const config = SiteTopBarConfig[sidebar] || SiteTopBarConfig[view];
 
     for (const position of ["Right", "Center", "Left"]) {
@@ -100,6 +102,30 @@ let catalogBundlePicker = null;
 let activeCustomBuilder = null;
 let builderPriceObserver = null;
 let activeCartItems = null;
+let checkoutDraftCart = null;
+
+function OpenCartCheckout(cart) {
+    const sidebar = "CheckoutSb";
+    const content = document.getElementById(sidebar + "Content");
+    if (SiteSidebarRequests.has(sidebar)) return;
+
+    if (checkoutDraftCart === cart && content.querySelector("#AbuCartCheckoutForm")) {
+        OpenSiteSidebar(sidebar);
+        return;
+    }
+
+    checkoutDraftCart = cart;
+    content.replaceChildren();
+    sbload(sidebar, "Caller?p1=CartCheckout", "MainLoader", "", true);
+}
+
+function OpenCartReview() {
+    const sidebar = GetStorefrontChildSidebar();
+    if (!sidebar || SiteSidebarRequests.has(sidebar)) return;
+
+    document.getElementById("CheckoutFormError").replaceChildren();
+    sbload(sidebar, "Caller?p1=OrderReview&p2=cart", "MainLoader", "AbuCartCheckoutForm", true);
+}
 let cartItemsObserver = null;
 const BuilderQuoteRequests = new WeakMap();
 const BuilderFields = ["quan", "strain", "paper", "MixturePotency", "mixture"];
@@ -107,7 +133,11 @@ const BuilderFields = ["quan", "strain", "paper", "MixturePotency", "mixture"];
 function UpdateSiteBottomBar(sidebar) {
     const content = document.getElementById(sidebar ? sidebar + "Content" : "MainBodyContent");
     const cart = content?.querySelector('[data-order-view="cart"]') || null;
-    const cartItems = cart?.querySelector("#CheckoutItemsDiv") || null;
+    const thankYou = content?.querySelector('[data-order-view="thank-you"]');
+    const checkout = content?.querySelector('[data-order-view="checkout"]');
+    const review = content?.querySelector('[data-order-view="review"]');
+    const cartSource = checkout || review ? checkoutDraftCart : cart;
+    const cartItems = cartSource?.isConnected ? cartSource.querySelector("#CheckoutItemsDiv") : null;
     if (activeCartItems !== cartItems) {
         cartItemsObserver?.disconnect();
         activeCartItems = cartItems;
@@ -193,33 +223,42 @@ function UpdateSiteBottomBar(sidebar) {
         checkoutAmount.hidden = grandTotal == null || !Number.isFinite(Number(grandTotal));
         checkoutTotal.textContent = checkoutAmount.hidden ? "" : CatalogBarCurrency.format(Number(grandTotal));
     }
-    reset.hidden = !hasCartItems;
-    reset.onclick = hasCartItems ? () => AjaxActions("ClearCart", "", "MainLoader", "") : null;
+    const canReset = Boolean(cart && hasCartItems);
+    reset.hidden = !canReset;
+    reset.onclick = canReset ? () => AjaxActions("ClearCart", "", "MainLoader", "") : null;
 
-    if (hasCartItems) {
-        const reviewing = cart.dataset.checkoutOpen === "true";
-        label.textContent = reviewing ? "סקירת ההזמנה ←" : "להשלמת ההזמנה ←";
-        action.onclick = reviewing ? () => {
-            const next = GetStorefrontChildSidebar() || "MainSb";
-            sbload(next, "Caller?p1=OrderReview", "MainLoader", "AbuCartCheckoutForm", true);
-        } : () => {
-            cart.dataset.checkoutOpen = "true";
-            const checkout = cart.querySelector("#CartCheckoutDiv");
-            checkout.style.display = "block";
-            Accordionize("AccCartCheckout");
-            UpdateSiteBottomBar(controller.getActiveSlidebar());
-            requestAnimationFrame(() => checkout.scrollIntoView({ block: "start" }));
+    if (cart && hasCartItems) {
+        label.textContent = "להשלמת ההזמנה ←";
+        action.onclick = () => OpenCartCheckout(cart);
+    } else if (checkout && hasCartItems) {
+        label.textContent = "סקירת ההזמנה ←";
+        action.onclick = OpenCartReview;
+    } else if (review && hasCartItems) {
+        const form = review.querySelector("#ReviewOrderForm");
+        label.textContent = "ביצוע הזמנה";
+        action.disabled = !form || review.dataset.submitting === "true";
+        action.onclick = () => {
+            if (!form || review.dataset.submitting === "true") return;
+            review.dataset.submitting = "true";
+            action.disabled = true;
+            AjaxActions("PlaceOrder", form.dataset.orderSession, "MainLoader", form.id);
         };
     }
-    if ((catalog && !catalogHasItems) || (cart && !hasCartItems)) {
+    if ((catalog && !catalogHasItems) || ((cart || checkout || review) && !hasCartItems)) {
         label.textContent = "אין עדיין פריטים בהזמנה";
         summary.hidden = true;
         action.disabled = true;
         action.onclick = null;
     }
 
-    document.getElementById("SiteBottomBarMember").hidden = Boolean(catalog || builder || cart) || !config.showShortcuts;
-    document.getElementById("SiteBottomBarFaq").hidden = Boolean(catalog || builder || cart) || !config.showShortcuts;
+    if (thankYou) {
+        const topBar = document.getElementById("SiteTopBar");
+        label.textContent = thankYou.dataset.homeLabel;
+        action.onclick = () => SiteTopBarButtons.home.action(topBar);
+    }
+
+    document.getElementById("SiteBottomBarMember").hidden = Boolean(catalog || builder || cart || checkout || review || thankYou) || !config.showShortcuts;
+    document.getElementById("SiteBottomBarFaq").hidden = Boolean(catalog || builder || cart || checkout || review || thankYou) || !config.showShortcuts;
 }
 
 function ApplyCatalogBarSummary(catalog, response, quantities) {

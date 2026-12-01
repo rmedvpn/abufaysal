@@ -1,4 +1,4 @@
-﻿@using System
+@using System
 @using System.Data.SqlClient
 @using Dapper
 @using Microsoft.AspNetCore.Http
@@ -11,6 +11,7 @@
     // Disable layout for AJAX requests — preserves WebMatrix behavior
 
     Layout = null;
+    bool isCheckoutSidebar = ViewData["IsCartCheckoutSidebar"] is true;
     int u_id = WebSecurity.CurrentUserId;
     string user_name = WebSecurity.CurrentUserName;
     var context = HttpContextAccessor.HttpContext;
@@ -61,20 +62,14 @@
 
 <div class="B">
     <div class="B">
-        <form id="@(ViewData["CartCheckoutFormId"] as string ?? "CalcItemCostForm")">
+        <form id="@(ViewData["CartCheckoutFormId"] as string ?? "CalcItemCostForm")" onsubmit="@(isCheckoutSidebar ? "event.preventDefault();" : null)">
             <input type="hidden" value="ver2" name="ver" />
-            <div class="A">
-                <div class="OrderIntroMsg">
-                    <b>לאן שולחים?</b>
-
+            @if (!isCheckoutSidebar)
+            {
+                <div class="A">
+                    <div class="OrderIntroMsg"><b>לאן שולחים?</b></div>
                 </div>
-
-            </div>
-
-
-
-
-
+            }
 
             <center>
                 <div class="DataFormBg" id="checkoutInfoDiv">
@@ -103,7 +98,7 @@
                                 </div>
                                 <div class="Chkout_TbRow">
                                     <div class="CkotPropRow" style="border:0">
-                                        <div class="Chkout_question" onclick="toggle_visibility('custom_recipient');FixAccordion('AccCartCheckout');">
+                                        <div class="Chkout_question" onclick="toggle_visibility('custom_recipient');if(!this.closest('.abuCheckoutPage')) FixAccordion('AccCartCheckout');">
                                             <input type="checkbox" id="send_to_other" name="send_to_other" />
                                             <span class="Chkout_question_pad">המשלוח למישהו אחר?</span>
                                         </div>
@@ -163,7 +158,7 @@
                                                 <div class="Chkout_TbRTite">כתובת</div>
 
                                                 <select id="address_id" name="address_id" class="Chkout_tb"
-                                                        onchange="if(this.value=='-1'){showElement('new_address_div');FixAccordion('AccCartCheckout');}else{hideElement('new_address_div');}">
+                                                        onchange="if(this.value=='-1'){showElement('new_address_div');if(!this.closest('.abuCheckoutPage')) FixAccordion('AccCartCheckout');}else{hideElement('new_address_div');}">
                                                     <option value="-1">כתובת חדשה..</option>
 
                                                     @foreach (var item in MemberAddresses)
@@ -226,7 +221,7 @@
                                             <div class="B">
                                                 <div class="Chkout_TbRow">
                                                     <div class="CkotPropRow" style="border:0">
-                                                        <div class="Chkout_question" onclick="toggle_visibility('AddressSaveDiv');FixAccordion('AccCartCheckout');">
+                                                        <div class="Chkout_question" onclick="toggle_visibility('AddressSaveDiv');if(!this.closest('.abuCheckoutPage')) FixAccordion('AccCartCheckout');">
                                                             <input type="checkbox" id="Address_remember" name="Address_remember" />
                                                             <span class="Chkout_question_pad">לשמור את הכתובת? </span>
                                                         </div>
@@ -239,7 +234,7 @@
                                                         <div class="CkotPropRow">
                                                             <div class="Chkout_TbRTite">איך?</div>
 
-                                                            <input type="text" class="Chkout_tb" name="Address_nick" id="Address_nick" placeholder="למשל 'בית'.." onclick="this.value='';document.getElementById('Address_remember').checked=true;">
+                                                            <input type="text" class="Chkout_tb" name="Address_nick" id="Address_nick" placeholder="למשל 'בית'.." onclick="if(!this.closest('.abuCheckoutPage')) this.value='';document.getElementById('Address_remember').checked=true;">
 
                                                         </div>
                                                     </div>

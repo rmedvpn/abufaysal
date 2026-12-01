@@ -1,0 +1,71 @@
+@{
+    ViewData["CartCheckoutFormId"] = "AbuCartCheckoutForm";
+    ViewData["IsCartCheckoutSidebar"] = true;
+}
+
+<section class="abuCartPage abuCheckoutPage" data-order-view="checkout" dir="rtl" aria-labelledby="AbuCheckoutTitle">
+    <div class="abuCartInner">
+        <header class="abuCartHeader">
+            <div class="abuCatalogLogo">
+                <img src="@Url.Content("~/images/smallLogo.png")" alt="אבו פייסל" />
+            </div>
+            <h1 id="AbuCheckoutTitle">לאן שולחים?</h1>
+        </header>
+
+        <div class="abuCheckoutCard">
+            @await Html.PartialAsync("Shared/Partials/_CartCheckout")
+            <div id="CheckoutFormError" role="alert"></div>
+        </div>
+    </div>
+</section>
+
+<style>
+    .abuCheckoutCard {
+        display: flow-root;
+        padding: 14px;
+        border: 1px solid var(--abu-border, #dce7df);
+        border-radius: 18px;
+        background: var(--abu-page, #fff);
+        box-shadow: 0 3px 12px rgba(16, 70, 56, .07);
+    }
+
+    .abuCheckoutPage .DataFormBg,
+    .abuCheckoutPage #checkout {
+        box-sizing: border-box;
+        width: 100%;
+        background: transparent;
+    }
+
+    .abuCheckoutPage .Chkout_TbRTite,
+    .abuCheckoutPage .Chkout_question {
+        color: var(--abu-brand, #104638);
+    }
+
+    .abuCheckoutPage .Chkout_tb {
+        box-sizing: border-box;
+        min-height: 44px;
+        border: 1px solid var(--abu-border, #dce7df);
+        border-radius: 10px;
+        padding-inline: 10px;
+        background: var(--abu-soft, #f2f7f4);
+        color: var(--abu-ink, #153b31);
+        font-size: 16px;
+    }
+
+    .abuCheckoutPage .Chkout_tb[readonly] {
+        color: var(--abu-muted, #53665d) !important;
+    }
+
+    .abuCheckoutPage textarea.Chkout_tb {
+        min-height: 80px;
+        padding-block: 8px;
+    }
+
+    #CheckoutFormError:not(:empty) {
+        clear: both;
+        padding: 10px;
+        border-radius: 10px;
+        background: #fff3ef;
+        color: #8d342d;
+    }
+</style>

@@ -344,9 +344,12 @@ function sbload(sideBar, url, loader_element, form_name, open_after_load) {
 
         if (xhr.responseText.startsWith("!$!")) {
             const errorMessage = xhr.responseText.slice(3);
-            const errorContainer = document.getElementById("ErrorMsgDiv");
-            if (errorContainer) errorContainer.innerHTML = errorMessage;
-            else Notify(errorMessage, 3);
+            const checkoutError = origin === "CheckoutSb" && document.getElementById("CheckoutFormError");
+            const errorContainer = checkoutError || document.getElementById("ErrorMsgDiv");
+            if (errorContainer) {
+                errorContainer.innerHTML = errorMessage;
+                if (checkoutError) checkoutError.scrollIntoView({ block: "nearest" });
+            } else Notify(errorMessage, 3);
             return;
         }
 
