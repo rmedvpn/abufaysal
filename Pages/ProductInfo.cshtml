@@ -30,7 +30,7 @@
         return string.IsNullOrWhiteSpace(hebrew) ? english?.Trim() : hebrew.Trim();
     }
 
-    string ProductComponents(JsonElement product)
+    IReadOnlyList<(string Text, bool IsStrain)> ProductComponents(JsonElement product)
     {
         int strainId = OptionId(product, "strain_option_id");
         int potencyId = OptionId(product, "mixture_potency_option_id");
@@ -38,10 +38,10 @@
         int paperId = OptionId(product, "paper_option_id");
 
         if (strainId <= 0 && mixtureId <= 0 && paperId <= 0)
-            return "";
+            return Array.Empty<(string Text, bool IsStrain)>();
 
         var options = orderOptions ??= OrderOptionsCache.Get();
-        var components = new List<string>(3);
+        var components = new List<(string Text, bool IsStrain)>(3);
 
         if (options.StrainOptions.TryGetValue(strainId, out var strain))
         {
@@ -53,23 +53,23 @@
                     var percent = (ratio * 100m).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
                     name = percent + "% " + name;
                 }
-                components.Add(name);
+                components.Add((name, true));
             }
         }
 
         if (options.MixtureOptions.TryGetValue(mixtureId, out var mixture))
         {
             var name = ComponentName(mixture.title, mixture.title_e);
-            if (!string.IsNullOrWhiteSpace(name)) components.Add(name);
+            if (!string.IsNullOrWhiteSpace(name)) components.Add((name, false));
         }
 
         if (options.PaperOptions.TryGetValue(paperId, out var paper))
         {
             var name = ComponentName(paper.title, paper.title_e);
-            if (!string.IsNullOrWhiteSpace(name)) components.Add(name);
+            if (!string.IsNullOrWhiteSpace(name)) components.Add((name, false));
         }
 
-        return string.Join(", ", components);
+        return components;
     }
 }
 
@@ -86,62 +86,78 @@
         var description = ReadText(entry, "description");
         var strainId = OptionId(entry, "strain_option_id");
         var mixtureId = OptionId(entry, "mixture_option_id");
+        var options = strainId > 0 || mixtureId > 0 ? (orderOptions ??= OrderOptionsCache.Get()) : null;
+        var strainCaption = options != null && options.StrainOptions.TryGetValue(strainId, out var strain)
+            ? ComponentName(strain.title, strain.title_e) ?? "תמונת הזן" : "תמונת הזן";
+        var mixtureCaption = options != null && options.MixtureOptions.TryGetValue(mixtureId, out var mixture)
+            ? ComponentName(mixture.title, mixture.title_e) ?? "תמונת הפארש" : "תמונת הפארש";
         using var db = Database.Open("faysal");
-        var images = new List<(string Url, string Alt)>();
+        var images = new List<(string Url, string Caption)>();
         foreach (var row in db.Query("SELECT file_id FROM dbo.ProductImages WHERE record_type=@0 AND record_id=@1 ORDER BY is_primary DESC, file_id", "product", id))
         {
             int fileId = (int)row.file_id;
             var url = Url.Page("/CatalogImage", new { kind = "product", id, fileId });
-            if (url != null) images.Add((url, "תמונת המוצר"));
+            if (url != null) images.Add((url, title));
         }
         if (strainId > 0)
         {
             foreach (var row in db.Query("SELECT file_id FROM dbo.StrainImages WHERE strain_id=@0 AND is_deleted=0 AND is_show=1 AND DATALENGTH(fileContent)>0 ORDER BY is_primary DESC, file_id", strainId))
             {
                 int fileId = (int)row.file_id;
-                images.Add((Url.Content("~/pImgView") + "?id=" + fileId, "תמונת הזן"));
+                images.Add((Url.Content("~/pImgView") + "?id=" + fileId, strainCaption));
             }
         }
         if (mixtureId > 0 && db.QueryValue<int>("SELECT COUNT(*) FROM dbo.mixtureOptions WHERE id=@0 AND DATALENGTH(fileContent)>0", mixtureId) > 0)
         {
-            images.Add((Url.Content("~/MixOptImgView") + "?id=" + mixtureId, "תמונת הפארש"));
+            images.Add((Url.Content("~/MixOptImgView") + "?id=" + mixtureId, mixtureCaption));
         }
-        if (images.Count == 0) images.Add((placeholder, "תמונה אינה זמינה"));
+        if (images.Count == 0) images.Add((placeholder, title));
+        var strainInfoUrl = strainId > 0 ? Url.Content("~/Caller") + "?p1=StrainInfo&p2=" + strainId : null;
         <article class="abuInfoCard abuProductInfoSection">
             <h1>@title</h1>
-            <div class="abuProductGallery" tabindex="0" role="region" aria-label="גלריית תמונות המוצר">
-                @foreach (var image in images)
-                {
-                    <img class="abuInfoImage" src="@image.Url" alt="@image.Alt" loading="lazy"
-                         data-placeholder="@placeholder" onerror="this.onerror=null; this.src=this.dataset.placeholder;" />
-                }
-            </div>
+            @await Html.PartialAsync("/Pages/Shared/Partials/_AbuPhotoGallery.cshtml", images)
             @if (!string.IsNullOrWhiteSpace(description))
             {
                 <p>@description</p>
             }
             @if (entry.TryGetProperty("price", out var price) && price.ValueKind == JsonValueKind.Number && price.TryGetDecimal(out decimal amount))
             {
-                <strong><bdi>@amount.ToString("C", culture)</bdi></strong>
+                <strong class="abuProductInfoPrice"><bdi>@amount.ToString("C", culture)</bdi></strong>
             }
         </article>
         var components = ProductComponents(entry);
-        if (!string.IsNullOrWhiteSpace(components))
+        if (components.Count > 0)
         {
             <section class="abuInfoCard abuProductInfoSection">
-                <h2>מרכיבי המוצר</h2>
-                <p><bdi dir="rtl">@components</bdi></p>
+                <ul class="abuProductSpecs">
+                    @foreach (var component in components)
+                    {
+                        <li class="@(component.IsStrain ? "abuProductStrainSpec" : null)">
+                            @if (component.IsStrain)
+                            {
+                                <h2><bdi dir="auto">@component.Text</bdi></h2>
+                            }
+                            else
+                            {
+                                <bdi dir="auto">@component.Text</bdi>
+                            }
+                            @if (component.IsStrain && strainInfoUrl != null)
+                            {
+                                <button type="button" class="abuStrainInfoButton" data-strain-info-url="@strainInfoUrl" data-strain-title="@strainCaption">מידע על הזן</button>
+                            }
+                        </li>
+                    }
+                </ul>
             </section>
         }
         if (strainId > 0)
         {
             var feedbacks = db.Query("SELECT nick, rating, comment, ts FROM strainsFeedbacks WHERE strain_id=@0 AND is_public=1 AND is_publish=1 ORDER BY ts DESC", strainId).ToList();
             var ratings = feedbacks.Select(row => Convert.ToInt32((object?)row.rating)).Where(score => score >= 1 && score <= 10).ToList();
-            var scoreText = ratings.Count > 0 ? ratings.Average().ToString("0.#", culture) + "/10" : "—";
-            <template data-product-reviews data-rating="@scoreText">
+            var scoreText = ratings.Count > 0 ? ratings.Average().ToString("0.00", culture) : "—";
+            <template data-product-reviews data-rating="@scoreText" data-strain-name="@strainCaption">
                 <section class="abuInfo abuProductReviews">
                     <div>
-                        <h2>חוות דעת על הזן</h2>
                         @if (feedbacks.Count == 0)
                         {
                             <p>אין עדיין חוות דעת על הזן.</p>
@@ -178,36 +194,122 @@
         padding: 0;
     }
 
-    .abuProductGallery {
-        display: flex;
-        gap: 12px;
-        overflow-x: auto;
-        scroll-snap-type: x mandatory;
-        overscroll-behavior-inline: contain;
-        margin-block: 12px;
+    .abuProductInfoPrice,
+    #CatalogBundleContent:has(.abuProductInfoSection) .catalogBundleSubmit bdi {
+        font-size: 1.12em;
+        font-weight: 700;
     }
 
-        .abuProductGallery .abuInfoImage {
-            flex: 0 0 100%;
-            height: clamp(150px, 48vw, 240px);
-            scroll-snap-align: start;
-            background: transparent;
+    .abuProductSpecs {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        line-height: 1.55;
+    }
+
+        .abuProductSpecs li + li {
+            margin-block-start: 3px;
         }
+
+    .abuProductStrainSpec {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+    }
+
+    .abuProductSpecs .abuProductStrainSpec h2 {
+        margin: 0;
+    }
+
+    .abuProductStrainSpec .abuStrainInfoButton {
+        flex: none;
+        margin-inline-start: auto;
+        min-height: 36px;
+        padding: 4px 8px;
+        border: 1px solid var(--abu-border, #dce7df);
+        border-radius: 8px;
+        background: var(--abu-soft, #f2f7f4);
+        color: var(--abu-brand, #104638);
+        font: inherit;
+        font-size: 13px;
+        cursor: pointer;
+    }
+
+    .abuStrainInfoSheet .abuInfo {
+        padding: 0;
+    }
+
+    .abuStrainInfoSheet .abuInfoLogo {
+        display: none;
+    }
 
     .abuProductReviews {
         padding-bottom: 0;
     }
 
     .abuProductReview {
-        padding-block: 8px;
+        padding: 12px;
+        border: 1px solid var(--abu-border, #dce7df);
+        border-radius: 10px;
+        background: var(--abu-soft, #f2f7f4);
+    }
+
+        .abuProductReview + .abuProductReview {
+            margin-block-start: 10px;
+        }
+
+        .abuProductReview p {
+            margin-block-end: 6px;
+        }
+
+    .catalogBundleBody .abuInfo:has(> .abuProductInfoSection) {
+        padding-top: 0;
+    }
+
+    .catalogBundleBody .abuInfo > article.abuProductInfoSection {
+        margin-top: 0;
+    }
+
+    .catalogBundleHeader {
+        position: relative;
+    }
+
+    #CatalogBundlePanelTitle:has(.abuProductReviewsToggle) {
+        padding-inline-end: 72px;
+        overflow-wrap: anywhere;
+    }
+
+    .abuBundleProductDetails.abuCatalogProductInfo .abuInfoLogo,
+    .abuBundleProductDetails.abuCatalogProductInfo .abuInfo h1,
+    .abuBundleProductDetails.abuCatalogProductInfo .abuInfoCard > strong {
+        display: none;
     }
 
     .catalogBundleHeader .abuProductReviewsToggle {
+        position: absolute;
+        inset-inline-end: 52px;
+        inset-block-start: 0;
         min-height: 44px;
-        margin-inline-start: 8px;
-        padding: 0 8px;
-        color: #fff;
-        font-size: 14px;
+        margin: 0;
+        padding: 0;
+        font-size: 12px;
         white-space: nowrap;
+    }
+
+    .abuProductRatingBadge {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 3px 7px;
+        border-radius: 7px;
+        background: #f2f5eb;
+        color: var(--abu-brand, #104638);
+        line-height: 1.25;
+    }
+
+    .abuProductRatingStar {
+        color: #a67812;
+        font-size: 14px;
     }
 </style>

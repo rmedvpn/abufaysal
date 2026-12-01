@@ -28,7 +28,7 @@ const SiteTopBarButtons = {
         }
     },
     home: { title: "דף הבית", action: function (bar) { location.assign(bar.dataset.homeUrl); } },
-    back: { title: "חזרה", action: function () { if (!CloseBundleProductInfo() && !CloseCatalogBundle()) ControlButton(); } }
+    back: { title: "חזרה", action: function () { if (!CloseProductReviews() && !CloseProductStrainInfo() && !CloseBundleProductInfo() && !CloseCatalogBundle()) ControlButton(); } }
 };
 
 const SiteTopBarConfig = {
@@ -147,6 +147,9 @@ function UpdateSiteBottomBar(sidebar) {
     const hasParent = Boolean(sidebar && SiteSidebarParents.get(sidebar));
     const label = document.getElementById("SiteBottomBarActionLabel");
     const summary = document.getElementById("SiteBottomBarCartSummary");
+    const shipping = document.getElementById("SiteBottomBarShipping");
+    shipping.hidden = true;
+    shipping.textContent = "";
 
     const action = document.getElementById("SiteBottomBarAction");
     action.disabled = false;
@@ -154,10 +157,14 @@ function UpdateSiteBottomBar(sidebar) {
     label.textContent = catalog ? "לסל ולתשלום" : hasParent ? "חזרה" : config.title;
     const count = Number(catalog?.dataset.cartCount);
     const catalogHasItems = count > 0;
+    const checkoutAmount = document.getElementById("SiteBottomBarCheckoutAmount");
+    const checkoutTotal = document.getElementById("SiteBottomBarCheckoutTotal");
+    action.classList.toggle("siteBottomBarCatalogCheckout", catalogHasItems);
+    checkoutAmount.hidden = !catalogHasItems;
     summary.hidden = !catalogHasItems;
     if (catalogHasItems) {
-        const total = CatalogBarCurrency.format(Number(catalog.dataset.cartTotal));
-        summary.textContent = (count === 1 ? "פריט אחד" : count + " פריטים") + " · " + total;
+        checkoutTotal.textContent = CatalogBarCurrency.format(Number(catalog.dataset.cartTotal));
+        summary.textContent = count === 1 ? "פריט אחד בהזמנה" : count + " פריטים בהזמנה";
     }
 
     action.onclick = catalog ? () => PageLoad("CART") : config.action;
@@ -177,12 +184,21 @@ function UpdateSiteBottomBar(sidebar) {
     }
     const reset = document.getElementById("SiteBottomBarCartReset");
     const hasCartItems = Boolean(cartItems?.querySelector('[data-cart-has-items="true"]'));
+    action.classList.toggle("siteBottomBarCartCheckout", hasCartItems);
+    if (hasCartItems) {
+        const details = cartItems.querySelector("[data-cart-grand-total]")?.dataset;
+        const grandTotal = details?.cartGrandTotal;
+        shipping.textContent = details?.cartShippingLabel || "";
+        shipping.hidden = !shipping.textContent;
+        checkoutAmount.hidden = grandTotal == null || !Number.isFinite(Number(grandTotal));
+        checkoutTotal.textContent = checkoutAmount.hidden ? "" : CatalogBarCurrency.format(Number(grandTotal));
+    }
     reset.hidden = !hasCartItems;
     reset.onclick = hasCartItems ? () => AjaxActions("ClearCart", "", "MainLoader", "") : null;
 
     if (hasCartItems) {
         const reviewing = cart.dataset.checkoutOpen === "true";
-        label.textContent = reviewing ? "סקירת ההזמנה" : "לתשלום";
+        label.textContent = reviewing ? "סקירת ההזמנה ←" : "להשלמת ההזמנה ←";
         action.onclick = reviewing ? () => {
             const next = GetStorefrontChildSidebar() || "MainSb";
             sbload(next, "Caller?p1=OrderReview", "MainLoader", "AbuCartCheckoutForm", true);
@@ -284,6 +300,7 @@ async function OpenCatalogBundle(trigger, showDetails = false) {
                 const choose = content.querySelector("[data-choose-bundle]");
                 if (choose) choose.onclick = () => OpenCatalogBundle(trigger);
             }
+            MountProductStrainInfo(status, picker);
             MountProductReviewsToggle(status);
         } else {
             content.innerHTML = html;
@@ -324,6 +341,12 @@ async function OpenBundleProductInfo(trigger) {
         const html = await response.text();
         if (catalogBundlePicker === picker && picker.productInfo === info) {
             view.innerHTML = html;
+            const productName = view.querySelector(".abuInfo h1")?.textContent.trim();
+            if (productName) {
+                header.textContent = productName;
+                view.classList.add("abuCatalogProductInfo");
+            }
+            MountProductStrainInfo(view, picker);
             MountProductReviewsToggle(view);
         }
     } catch {
@@ -335,9 +358,14 @@ async function OpenBundleProductInfo(trigger) {
 
 function MountProductReviewsToggle(view) {
     const template = view.querySelector("template[data-product-reviews]");
-    if (!template) return;
+    const rating = template?.dataset.rating?.trim();
+    if (!rating || rating === "—" || rating === "–" || rating === "-") return;
 
     const title = document.getElementById("CatalogBundlePanelTitle");
+    const productTitle = title.textContent;
+    const titleText = document.createTextNode(productTitle);
+    const strainName = template.dataset.strainName?.trim();
+    const reviewsTitle = strainName ? "חוות דעת על " + strainName : "חוות דעת";
     const panel = document.getElementById("CatalogBundlePanel");
     const content = document.getElementById("CatalogBundleContent");
     const button = document.createElement("button");
@@ -345,8 +373,20 @@ function MountProductReviewsToggle(view) {
     reviews.id = "AbuProductReviews";
     button.type = "button";
     button.className = "abuProductReviewsToggle";
-    button.textContent = "★ " + template.dataset.rating;
-    button.setAttribute("aria-label", "חוות דעת על הזן, דירוג " + template.dataset.rating);
+    const badge = document.createElement("span");
+    badge.className = "abuProductRatingBadge";
+    badge.setAttribute("aria-hidden", "true");
+
+    const star = document.createElement("span");
+    star.className = "abuProductRatingStar";
+    star.textContent = "★";
+
+    const score = document.createElement("bdi");
+    score.dir = "ltr";
+    score.textContent = rating;
+    badge.append(star, score);
+    button.appendChild(badge);
+    button.setAttribute("aria-label", "חוות דעת על הזן, דירוג " + rating);
     button.setAttribute("aria-controls", reviews.id);
     button.setAttribute("aria-expanded", "false");
 
@@ -369,6 +409,7 @@ function MountProductReviewsToggle(view) {
         if (!button.isConnected || !view.isConnected) return;
 
         open = !open;
+        titleText.nodeValue = open ? reviewsTitle : productTitle;
         button.setAttribute("aria-expanded", String(open));
         if (open) {
             scrollTop = view.scrollTop;
@@ -384,7 +425,115 @@ function MountProductReviewsToggle(view) {
         await animate([{ transform: "translateY(110%)" }, { transform: "translateY(0)" }]);
         switching = false;
     };
-    title.appendChild(button);
+    title.replaceChildren(titleText, button);
+}
+
+function CloseProductReviews() {
+    const badge = document.querySelector('#CatalogBundlePanel:not([hidden]) .abuProductReviewsToggle[aria-expanded="true"]');
+    if (!badge) return false;
+
+    badge.click();
+    return true;
+}
+
+function MountProductStrainInfo(view, picker) {
+    const button = view.querySelector("[data-strain-info-url]");
+    if (!button?.dataset.strainInfoUrl) return;
+
+    const content = view.parentElement;
+    const footer = content.querySelector(".abuCatalogInfoFooter");
+
+    button.onclick = async () => {
+        if (catalogBundlePicker !== picker || picker.strainInfo) return;
+
+        const title = document.getElementById("CatalogBundlePanelTitle");
+        const titleNodes = [...title.childNodes];
+        const request = new AbortController();
+        const details = document.createElement("div");
+        details.className = "catalogBundleBody abuStrainInfoSheet";
+        details.textContent = "טוען פרטי זן…";
+
+        const back = document.createElement("button");
+        back.type = "button";
+        back.className = "catalogBundleSubmit";
+        back.textContent = "חזרה למוצר";
+        back.onclick = CloseProductStrainInfo;
+
+        picker.strainInfo = { request, title, titleNodes, view, footer, details, back, button };
+        view.style.display = "none";
+        if (footer) footer.style.display = "none";
+        title.textContent = button.dataset.strainTitle || "מידע על הזן";
+        content.append(details, back);
+        back.focus({ preventScroll: true });
+
+        try {
+            const response = await fetch(button.dataset.strainInfoUrl, {
+                signal: request.signal,
+                headers: { "X-Requested-With": "XMLHttpRequest" }
+            });
+            if (!response.ok) throw new Error("Strain details could not load.");
+            const html = await response.text();
+            if (catalogBundlePicker === picker && picker.strainInfo?.request === request) {
+                details.innerHTML = html;
+            }
+        } catch {
+            if (!request.signal.aborted) details.textContent = "לא ניתן לטעון את פרטי הזן.";
+        }
+    };
+}
+
+function OpenCatalogGalleryPhoto(button) {
+    const picker = catalogBundlePicker;
+    const view = button.closest(".catalogBundleBody");
+    const source = button.querySelector("img");
+    if (!picker || picker.strainInfo || !view || !source) return;
+
+    const content = view.parentElement;
+    const footer = content.querySelector(".abuCatalogInfoFooter, [data-choose-bundle]");
+    const title = document.getElementById("CatalogBundlePanelTitle");
+    const titleNodes = [...title.childNodes];
+    const scrollTop = view.scrollTop;
+
+    const details = document.createElement("div");
+    details.className = "catalogBundleBody abuGalleryZoomView";
+
+    const image = document.createElement("img");
+    image.src = source.currentSrc || source.src;
+    image.alt = button.dataset.photoTitle || "";
+    details.appendChild(image);
+
+    const back = document.createElement("button");
+    back.type = "button";
+    back.className = "catalogBundleSubmit";
+    back.textContent = "חזרה";
+    back.onclick = CloseProductStrainInfo;
+
+    picker.strainInfo = {
+        request: new AbortController(),
+        title, titleNodes, view, footer, details, back, button, scrollTop
+    };
+
+    view.style.display = "none";
+    if (footer) footer.style.display = "none";
+    title.textContent = button.dataset.photoTitle || "תמונה";
+    content.append(details, back);
+    back.focus({ preventScroll: true });
+}
+function CloseProductStrainInfo() {
+    const picker = catalogBundlePicker;
+    const info = picker?.strainInfo;
+    if (!info) return false;
+
+    picker.strainInfo = null;
+    info.request.abort();
+    info.details.remove();
+    info.back.remove();
+    info.title.replaceChildren(...info.titleNodes);
+    info.view.style.removeProperty("display");
+    info.footer?.style.removeProperty("display");
+    if (info.scrollTop !== undefined) info.view.scrollTop = info.scrollTop;
+    info.button.focus({ preventScroll: true });
+    return true;
 }
 
 function CloseBundleProductInfo() {
@@ -408,6 +557,7 @@ function CloseCatalogBundle(restoreFocus = true) {
     const picker = catalogBundlePicker;
     catalogBundlePicker = null;
     picker.request?.abort();
+    picker.strainInfo?.request.abort();
     picker.productInfo?.request.abort();
     if (picker.builder) picker.trigger.setAttribute("aria-expanded", "false");
     document.getElementById("CatalogBundlePanel").hidden = true;
@@ -589,9 +739,9 @@ function InitSiteBars() {
     faq.innerHTML = SiteTopBarSvg("faq");
     member.onclick = function () { SiteTopBarButtons.member.action(topBar); };
     faq.onclick = function () { sbload("BottomUp", "Caller?p1=FAQ"); };
-    document.getElementById("CatalogBundleClose").onclick = function () { if (!CloseBundleProductInfo()) CloseCatalogBundle(); };
+    document.getElementById("CatalogBundleClose").onclick = function () { if (!CloseProductReviews() && !CloseProductStrainInfo() && !CloseBundleProductInfo()) CloseCatalogBundle(); };
     document.addEventListener("keydown", function (event) {
-        if (event.key === "Escape" && (CloseBundleProductInfo() || CloseCatalogBundle())) event.preventDefault();
+        if (event.key === "Escape" && (CloseProductReviews() || CloseProductStrainInfo() || CloseBundleProductInfo() || CloseCatalogBundle())) event.preventDefault();
     });
 
     function refresh(sidebar) {

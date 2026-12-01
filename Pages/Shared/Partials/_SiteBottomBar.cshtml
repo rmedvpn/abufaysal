@@ -4,8 +4,15 @@
         <button id="SiteBottomBarFaq" class="siteBottomBarShortcut" type="button" aria-label="שאלות נפוצות"></button>
         <button id="SiteBottomBarCartReset" class="siteBottomBarShortcut" type="button" hidden>איפוס</button>
         <button id="SiteBottomBarAction" class="siteBottomBarAction" type="button">
-            <span id="SiteBottomBarActionLabel">הזמנה חדשה</span>
-            <span id="SiteBottomBarCartSummary" hidden></span>
+            <span class="siteBottomBarActionDetails">
+                <span id="SiteBottomBarActionLabel">הזמנה חדשה</span>
+                <span id="SiteBottomBarCartSummary" hidden></span>
+                <span id="SiteBottomBarShipping" hidden></span>
+            </span>
+            <span class="siteBottomBarCheckoutAmount" id="SiteBottomBarCheckoutAmount" hidden>
+                <span class="siteBottomBarCatalogContinue" aria-hidden="true">להמשך ←</span>
+                <bdi id="SiteBottomBarCheckoutTotal"></bdi>
+            </span>
         </button>
     </div>
     <section id="CatalogBundlePanel" class="catalogBundlePanel" aria-labelledby="CatalogBundlePanelTitle" hidden>
@@ -86,7 +93,60 @@
     }
 
 
+    .siteBottomBarActionDetails {
+        display: grid;
+        justify-items: center;
+        min-width: 0;
+    }
+
     #SiteBottomBarCartSummary { font-size: 14px; font-weight: 600; }
+
+    #SiteBottomBarShipping {
+        color: #bce8c9;
+        font-size: 12px;
+        font-weight: 600;
+        line-height: 1.3;
+    }
+
+    .siteBottomBarAction.siteBottomBarCatalogCheckout,
+    .siteBottomBarAction.siteBottomBarCartCheckout {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        padding-inline: 14px;
+    }
+
+    .siteBottomBarCatalogCheckout .siteBottomBarActionDetails,
+    .siteBottomBarCartCheckout .siteBottomBarActionDetails {
+        justify-items: start;
+        text-align: start;
+    }
+
+    .siteBottomBarCartCheckout .siteBottomBarCatalogContinue { display: none; }
+    .siteBottomBarCartCheckout #SiteBottomBarActionLabel { line-height: 1.2; }
+
+    .siteBottomBarCatalogCheckout #SiteBottomBarActionLabel {
+        display: none;
+    }
+
+    .siteBottomBarCheckoutAmount:not([hidden]) {
+        display: grid;
+        justify-items: center;
+        flex: none;
+        gap: 2px;
+        font-size: 12px;
+        line-height: 1.2;
+    }
+
+    #SiteBottomBarCheckoutTotal {
+        padding: 3px 8px;
+        border-radius: 7px;
+        background: #fff;
+        color: var(--abu-brand, #104638);
+        font-size: 20px;
+        font-weight: 700;
+        white-space: nowrap;
+    }
     #SiteBottomBarStandard[hidden], #CatalogBundlePanel[hidden] { display: none; }
 
     .catalogBundlePanel {

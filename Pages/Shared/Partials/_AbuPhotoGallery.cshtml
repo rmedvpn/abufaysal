@@ -1,0 +1,117 @@
+@model System.Collections.Generic.IReadOnlyList<System.ValueTuple<string,string>>
+
+<div class="abuPhotoGallery@(Model.Count > 1 ? " abuPhotoGalleryMultiple" : "")">
+    <div class="abuPhotoGalleryTrack" tabindex="0" role="region" aria-label="גלריית תמונות">
+        @foreach (var image in Model)
+        {
+            <figure>
+                <button type="button" class="abuGalleryZoomButton"
+                        aria-label="@($"הגדלת תמונה: {image.Item2}")"
+                        data-photo-title="@image.Item2" onclick="OpenCatalogGalleryPhoto(this)">
+                    <img class="abuInfoImage" src="@image.Item1" alt="" loading="lazy" decoding="async"
+                         data-placeholder="@Url.Content("~/images/nopic.jpg")"
+                         onerror="this.onerror=null; this.src=this.dataset.placeholder;" />
+                </button>
+                <figcaption>@image.Item2</figcaption>
+            </figure>
+        }
+    </div>
+</div>
+
+<style>
+    .abuPhotoGallery {
+        position: relative;
+        margin: 12px -14px;
+    }
+
+    .abuBundleGalleryCard .abuPhotoGallery,
+    .abuBundleProductDetails .abuPhotoGallery {
+        margin-inline: -28px;
+    }
+
+    .abuPhotoGalleryTrack {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        padding-inline: 14px;
+        overflow-x: auto;
+        scroll-behavior: smooth;
+        scroll-snap-type: none;
+        overscroll-behavior-inline: contain;
+        scrollbar-width: thin;
+    }
+
+        .abuPhotoGalleryTrack figure {
+            flex: 0 0 auto;
+            width: clamp(112px, 34%, 170px);
+            margin: 0;
+            text-align: center;
+        }
+
+    .abuPhotoGallery:not(.abuPhotoGalleryMultiple) figure {
+        width: min(100%, 220px);
+        margin-inline: auto;
+    }
+
+    .abuPhotoGalleryTrack .abuInfoImage {
+        box-sizing: border-box;
+        width: 100%;
+        height: clamp(140px, 40vw, 190px);
+        padding: 5px;
+        background: var(--abu-soft, #f2f7f4);
+        border: 1px solid var(--abu-border, #dce7df);
+        border-radius: 9px;
+        object-fit: contain;
+    }
+
+    .abuPhotoGalleryTrack figcaption {
+        margin-block: 5px 7px;
+        padding-inline: 3px;
+        color: var(--abu-muted, #53665d);
+        font-size: 13px;
+        line-height: 1.35;
+        overflow-wrap: anywhere;
+    }
+
+    .abuPhotoGalleryMultiple::before,
+    .abuPhotoGalleryMultiple::after {
+        content: "";
+        position: absolute;
+        z-index: 1;
+        inset-block: 0 8px;
+        width: 13px;
+        pointer-events: none;
+    }
+
+    .abuPhotoGalleryMultiple::before {
+        left: 0;
+        background: linear-gradient(to right, #fff, transparent);
+    }
+
+    .abuPhotoGalleryMultiple::after {
+        right: 0;
+        background: linear-gradient(to left, #fff, transparent);
+    }
+
+    @@media (prefers-reduced-motion: reduce) {
+        .abuPhotoGalleryTrack {
+            scroll-behavior: auto;
+        }
+    }
+
+    .abuGalleryZoomButton {
+        display: block;
+        width: 100%;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        cursor: zoom-in;
+    }
+
+    .abuGalleryZoomView img {
+        display: block;
+        width: 100%;
+        max-height: 65vh;
+        object-fit: contain;
+    }
+</style>

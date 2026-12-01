@@ -31,12 +31,18 @@
     {
         var title = ReadText(entry, "title");
         var description = ReadText(entry, "description");
-        var imageUrl = Url.Page("/CatalogImage", new { kind = "bundle", id }) ?? placeholder;
-        <article class="abuInfoCard">
+        using var db = Database.Open("faysal");
+        var images = new List<(string Url, string Caption)>();
+        foreach (var row in db.Query("SELECT file_id FROM dbo.ProductImages WHERE record_type=@0 AND record_id=@1 ORDER BY is_primary DESC, file_id", "bundle", id))
+        {
+            int fileId = (int)row.file_id;
+            var imageUrl = Url.Page("/CatalogImage", new { kind = "bundle", id, fileId });
+            if (imageUrl != null) images.Add((imageUrl, title));
+        }
+        if (images.Count == 0) images.Add((placeholder, title));
+        <article class="abuInfoCard abuBundleGalleryCard">
             <h1>@title</h1>
-            <div class="abuInfoMedia">
-                <img class="abuInfoImage" src="@imageUrl" alt="" data-placeholder="@placeholder" onerror="this.onerror=null; this.src=this.dataset.placeholder;" />
-            </div>
+            @await Html.PartialAsync("/Pages/Shared/Partials/_AbuPhotoGallery.cshtml", images)
             @if (!string.IsNullOrWhiteSpace(description))
             {
                 <p>@description</p>

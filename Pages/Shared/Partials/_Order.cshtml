@@ -82,7 +82,7 @@
 
         <section dir="rtl" class="abuCatalogGroup">
             <h2 class="abuCatalogHeading">צרו את אבו פייסל שלכם</h2>
-            <article dir="rtl" class="abuCatalogCard">
+            <article dir="rtl" class="abuCatalogCard abuCatalogBarCard">
                 <img src="@Url.Content("~/images/nopic.jpg")" alt="" class="abuCatalogPhoto" />
                 <div class="abuCatalogDetails">
                     <div>אנחנו מכינים לכם אותו בהתאמה אישית</div>
@@ -119,8 +119,7 @@
                         var isBundle = group.Kind == "bundle";
                         var barUrl = isBundle ? Url.Page("/BundleSelection", new { id = catalogId }) : infoUrl;
 
-                        <article dir="rtl" class="abuCatalogCard abuCatalogBarCard"
-                                 onclick="if (!event.target.closest('button')) this.querySelector('.abuCatalogPrice').click();">
+                        <article dir="rtl" class="abuCatalogCard abuCatalogBarCard">
                             <img src="@Url.Page("/CatalogImage", new { kind = group.Kind, id = catalogId })" alt="" loading="lazy" decoding="async" class="abuCatalogPhoto" />
                             <div class="abuCatalogDetails">
                                 <div class="abuCatalogTitleRow">
@@ -137,10 +136,6 @@
                                 <div class="abuCatalogActions">
                                     <span data-catalog-quantity="@cartKey" role="status" hidden="@(inCart <= 0)" class="abuCatalogQuantity">@inCart יח' בהזמנה</span>
                                     <div class="abuCatalogItemButtons">
-                                        <button type="button" class="abuCatalogInfoButton" data-url="@barUrl" data-info-url="@infoUrl"
-                                                aria-label="@($"מידע על {title}")" onclick="OpenCatalogBundle(this, true)">
-                                            ?
-                                        </button>
                                         <button type="button" class="abuCatalogPrice" data-url="@barUrl" data-info-url="@infoUrl"
                                                 aria-label="@($"פתיחת {title}")" onclick="OpenCatalogBundle(this, @(!isBundle ? "true" : "false"))">
                                             <bdi>@(string.IsNullOrWhiteSpace(priceText) ? "פתיחה" : priceText)</bdi>
@@ -182,8 +177,25 @@
 
 <style>
     .abuCatalogBarCard {
-        cursor: pointer;
+        position: relative;
     }
+
+        .abuCatalogBarCard .abuCatalogPrice {
+            position: static;
+        }
+
+            .abuCatalogBarCard .abuCatalogPrice::after {
+                content: "";
+                position: absolute;
+                inset: 0;
+                border-radius: inherit;
+                cursor: pointer;
+            }
+
+            .abuCatalogBarCard .abuCatalogPrice:focus-visible::after {
+                outline: 2px solid var(--abu-brand, #104638);
+                outline-offset: 2px;
+            }
 
     .catalogBundleBody.abuCatalogBarInfo .abuInfo {
         padding: 0;
@@ -213,21 +225,4 @@
         gap: 6px;
         margin-inline-start: auto;
     }
-
-    .abuCatalogInfoButton {
-        min-width: 42px;
-        min-height: 42px;
-        border: 1px solid var(--abu-border, #dce7df);
-        border-radius: 9px;
-        background: var(--abu-soft, #f2f7f4);
-        color: var(--abu-brand, #104638);
-        font: inherit;
-        font-weight: 700;
-        cursor: pointer;
-    }
-
-        .abuCatalogInfoButton:focus-visible {
-            outline: 2px solid var(--abu-brand, #104638);
-            outline-offset: 2px;
-        }
 </style>

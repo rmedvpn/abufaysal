@@ -1,6 +1,35 @@
 ﻿@using System.Globalization
+@using System.Text.Json
 @using Faysal.Helpers
 @inject IHttpContextAccessor HttpContextAccessor
+@functions {
+    private static JsonElement ReadCartCatalogItem(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return default;
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            return document.RootElement.Clone();
+        }
+        catch (JsonException)
+        {
+            return default;
+        }
+    }
+
+    private static string ReadCatalogText(JsonElement item, string name)
+    {
+        return item.ValueKind == JsonValueKind.Object && item.TryGetProperty(name, out var value) &&
+            value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "";
+    }
+
+    private static int ReadCatalogId(JsonElement item)
+    {
+        return item.ValueKind == JsonValueKind.Object && item.TryGetProperty("id", out var value) &&
+            value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int id) ? id : 0;
+    }
+}
+
 @{
     var culture = new CultureInfo("he-IL");
     var context = HttpContextAccessor.HttpContext;
@@ -36,6 +65,8 @@
     decimal free_shipping_marker = 0;
     decimal free_shipping_deficit = 0;
 
+    bool isLiveCart = callingPage == "CART" && order_id <= 0;
+    string noPicture = Url.Content("~/images/nopic.jpg");
     bool is_actions = false;
     if (callingPage == "CART")
     {
@@ -84,37 +115,248 @@
                         } 
                     catch { }
 
-                    <div class="CartRow">
+                    JsonElement products = default;
+                    var snapshot = isLiveCart ? ReadCartCatalogItem((string?)item.CatalogItemJson) : default;
+                    string kind = ReadCatalogText(snapshot, "kind");
+                    bool isBundle = kind == "bundle";
+                    bool hasBundleProducts = isBundle && snapshot.TryGetProperty("products", out products) &&
+                        products.ValueKind == JsonValueKind.Array && products.GetArrayLength() > 0;
+                    bool isCustomCartItem = isLiveCart && kind != "product" && !isBundle && total_gram > 0;
+                    bool showPricePerFaysal = isLiveCart && kind == "product" && total_gram > 0;
+                    int catalogId = ReadCatalogId(snapshot);
+                    string thumbnail = catalogId > 0 && (kind == "product" || isBundle)
+                        ? Url.Page("/CatalogImage", new { kind, id = catalogId }) ?? noPicture
+                        : noPicture;
+
+                    <div class="CartRow @(isLiveCart ? "abuCartCard" : "") @(isBundle ? "abuCartBundleCard" : "")">
                     <div class="B">
-                        <div class="CartRowTitle">
-                            @item.quan_title
-                          
-                        </div>
+                        @if (isLiveCart)
+                        {
+                            <div class="abuCartCardHeader">
+                                <img class="abuCartThumbnail" src="@thumbnail" alt="" width="60" height="60" loading="lazy" />
+                                <div class="CartRowTitle">@item.quan_title</div>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="CartRowTitle">@item.quan_title</div>
+                        }
 
                         <div class="CartRowDesc">
-                            @if (!is_actions || total_gram > 0)
-                            {
-                                <div class="CartInfoItem">נייר<div class="CartPrice"> @item.paper_title @paper_color_title</div></div>
-                                <div class="CartInfoItem">מינון<div class="CartPrice">@item.potency_title</div></div>
-                                <div class="CartInfoItem">
-                                    <div class="B" style="color:var(--green);">מפרט טכני</div>
-                                    <div class="CartGrams"> @total_gram.ToString("0.##", culture) גרם קססה סה"כ</div>
+                                @if (hasBundleProducts)
+                                {
+                                    var options = OrderOptionsCache.Get();
 
-                                    <div class="CartGrams"> @total_potent_gram.ToString("0.##", culture) גרם  @item.strain_title</div>
-                                @if (item.potency < 1)
-                            {
-                                        <div class="CartGrams"> @total_mixture_gram.ToString("0.##", culture) גרם @mixture_cat_title @item.mixture_title</div>
-                            }
-                                </div>
-                            }
+                                    int ReadOptionId(JsonElement product, string name)
+                                    {
+                                        return product.ValueKind == JsonValueKind.Object &&
+                                            product.TryGetProperty(name, out var value) &&
+                                            value.ValueKind == JsonValueKind.Number &&
+                                            value.TryGetInt32(out int id) ? id : 0;
+                                    }
+
+                                    <ol class="abuCartBundleProducts" role="list" aria-label="המוצרים שנבחרו בחבילה">
+                                        @foreach (var product in products.EnumerateArray())
+                                        {
+                                            int productId = ReadCatalogId(product);
+                                            string productTitle = ReadCatalogText(product, "title");
+                                            string productImage = productId > 0
+                                                ? Url.Page("/CatalogImage", new { kind = "product", id = productId }) ?? noPicture
+                                                : noPicture;
+
+                                            options.QuantityOptions.TryGetValue(ReadOptionId(product, "quan_option_id"), out var quantity);
+                                            options.StrainOptions.TryGetValue(ReadOptionId(product, "strain_option_id"), out var strain);
+                                            options.PaperOptions.TryGetValue(ReadOptionId(product, "paper_option_id"), out var paper);
+                                            options.PotencyOptions.TryGetValue(ReadOptionId(product, "mixture_potency_option_id"), out var potency);
+                                            options.MixtureOptions.TryGetValue(ReadOptionId(product, "mixture_option_id"), out var mixture);
+                                            options.PaperColors.TryGetValue(ReadOptionId(product, "paper_color"), out var paperColor);
+
+                                            decimal grams = quantity?.quan.GetValueOrDefault() * paper?.gram_in_unit.GetValueOrDefault() ?? 0m;
+                                            decimal? ratio = potency?.potency;
+                                            string paperTitle = $"{paper?.title} {paperColor?.title}".Trim();
+                                            string mixtureTitle = $"{mixture?.cat_title} {mixture?.title}".Trim();
+                                            string description = ReadCatalogText(product, "description");
+                                            int units = quantity?.quan ?? 0;
+                                            decimal? bundleProductPrice = product.ValueKind == JsonValueKind.Object &&
+                                                product.TryGetProperty("price", out var productPrice) &&
+                                                productPrice.ValueKind == JsonValueKind.Number &&
+                                                productPrice.TryGetDecimal(out var packagePrice)
+                                                    ? packagePrice
+                                                    : (decimal?)null;
+
+                                            <li style="display:block; min-width:0; padding:10px;">
+                                                <div class="abuCartCardHeader">
+                                                    <img class="abuCartThumbnail" src="@productImage" alt="" width="48" height="48" loading="lazy" />
+                                                    <div class="CartRowTitle">@productTitle</div>
+                                                </div>
+
+                                                @if (!string.IsNullOrWhiteSpace(paperTitle))
+                                                {
+                                                    <div class="CartInfoItem">
+                                                        נייר<div class="CartPrice">@paperTitle</div>
+                                                    </div>
+                                                }
+                                                @if (!string.IsNullOrWhiteSpace(potency?.title))
+                                                {
+                                                    <div class="CartInfoItem">
+                                                        מינון<div class="CartPrice">@potency?.title</div>
+                                                    </div>
+                                                }
+                                                @{
+                                                    bool isPreconfigured = product.ValueKind == JsonValueKind.Object &&
+                                                        product.TryGetProperty("is_preconfigured", out var preset) &&
+                                                        preset.ValueKind == JsonValueKind.True;
+                                                }
+
+                                                @if (isPreconfigured)
+                                                {
+                                                    @if (!string.IsNullOrWhiteSpace(strain?.title))
+                                                    {
+                                                        <div class="CartInfoItem">
+                                                            זן<div class="CartPrice">@(strain?.title)</div>
+                                                        </div>
+                                                    }
+
+                                                    @if (ratio is < 1m && !string.IsNullOrWhiteSpace(mixtureTitle))
+                                                    {
+                                                        <div class="CartInfoItem">
+                                                            פארש<div class="CartPrice">@mixtureTitle</div>
+                                                        </div>
+                                                    }
+                                                }
+                                                else if (grams > 0)
+                                                {
+                                                    <div class="CartInfoItem">
+                                                        <div class="B" style="color:var(--green);">מפרט טכני</div>
+                                                        <div class="CartGrams">@grams.ToString("0.##", culture) גרם קססה סה"כ</div>
+
+                                                        @if (ratio is decimal potencyRatio)
+                                                        {
+                                                            decimal strainGrams = grams * potencyRatio;
+                                                            decimal mixtureGrams = grams - strainGrams;
+
+                                                            @if (!string.IsNullOrWhiteSpace(strain?.title))
+                                                            {
+                                                                <div class="CartGrams">@strainGrams.ToString("0.##", culture) גרם @(strain?.title)</div>
+                                                            }
+
+                                                            @if (mixtureGrams > 0 && !string.IsNullOrWhiteSpace(mixtureTitle))
+                                                            {
+                                                                <div class="CartGrams">@mixtureGrams.ToString("0.##", culture) גרם @mixtureTitle</div>
+                                                            }
+                                                        }
+                                                    </div>
+                                                }
+                                                else if (!string.IsNullOrWhiteSpace(description))
+                                                {
+                                                    <div class="abuCartItemDescription">@description</div>
+                                                }
+                                                @if (bundleProductPrice is decimal componentPrice)
+                                                {
+                                                    <div class="abuCartBundlePrice">
+                                                        @if (units > 0)
+                                                        {
+                                                            <small><bdi>@((componentPrice / units).ToString("C1", culture))</bdi> מחיר לפייסל</small>
+                                                        }
+                                                        <strong><bdi>@componentPrice.ToString("C0", culture)</bdi></strong>
+                                                    </div>
+                                                }
+                                            </li>
+                                        }
+                                    </ol>
+                                }
+                                else if (!is_actions || total_gram > 0)
+                                {
+                                    bool isPreconfigured = kind == "product" &&
+                                        snapshot.TryGetProperty("product", out var catalogProduct) &&
+                                        catalogProduct.ValueKind == JsonValueKind.Object &&
+                                        catalogProduct.TryGetProperty("is_preconfigured", out var preset) &&
+                                        preset.ValueKind == JsonValueKind.True;
+
+                                    <div class="CartInfoItem">
+                                        נייר<div class="CartPrice">@item.paper_title @paper_color_title</div>
+                                    </div>
+                                    <div class="CartInfoItem">
+                                        מינון<div class="CartPrice">@item.potency_title</div>
+                                    </div>
+
+                                    @if (isPreconfigured)
+                                    {
+                                        <div class="CartInfoItem">
+                                            זן<div class="CartPrice">@item.strain_title</div>
+                                        </div>
+
+                                        @if (total_mixture_gram > 0)
+                                        {
+                                            <div class="CartInfoItem">
+                                                פארש<div class="CartPrice">@mixture_cat_title @item.mixture_title</div>
+                                            </div>
+                                        }
+                                    }
+                                    else if (isCustomCartItem)
+                                    {
+                                        decimal strainPrice = Convert.ToDecimal((object?)item.potent_price);
+                                        decimal mixturePrice = Convert.ToDecimal((object?)item.mixture_price);
+                                        decimal laborCharge = Convert.ToDecimal((object?)item.quan_labor_charge);
+                                        int strainId = Convert.ToInt32((object?)item.strain_option_id);
+                                        string strainImage = strainId > 0
+                                            ? Url.Page("/pImgView", new { strain_id = strainId, size = "tn" }) ?? noPicture
+                                            : noPicture;
+                                        string mixtureImage = mixture_option_id > 0
+                                            ? Url.Page("/MixOptImgView", new { id = mixture_option_id }) ?? noPicture
+                                            : noPicture;
+
+                                        <div class="abuCartCustomSpecs" dir="rtl">
+                                            <div class="abuCartSpecTitle">מפרט טכני</div>
+                                            <div class="abuCartSpecWeight">@total_gram.ToString("0.##", culture) גרם קססה סה"כ</div>
+                                            <div class="abuCartSpecRow">
+                                                <span class="abuCartSpecComponent">
+                                                    <img src="@strainImage" width="32" height="32" loading="lazy" alt="" />
+                                                    <span>@total_potent_gram.ToString("0.##", culture) גרם @item.strain_title</span>
+                                                </span>
+                                                <bdi>@strainPrice.ToString("C", culture)</bdi>
+                                            </div>
+                                            @if (total_mixture_gram > 0)
+                                            {
+                                                <div class="abuCartSpecRow">
+                                                    <span class="abuCartSpecComponent">
+                                                        <img src="@mixtureImage" width="32" height="32" loading="lazy" alt="" />
+                                                        <span>@total_mixture_gram.ToString("0.##", culture) גרם @mixture_cat_title @item.mixture_title</span>
+                                                    </span>
+                                                    <bdi>@mixturePrice.ToString("C", culture)</bdi>
+                                                </div>
+                                            }
+                                            <div class="abuCartSpecRow">
+                                                <span>עלות השירות וההכנה</span>
+                                                <bdi>@laborCharge.ToString("C", culture)</bdi>
+                                            </div>
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <div class="CartInfoItem">
+                                            <div class="B" style="color:var(--green);">מפרט טכני</div>
+                                            <div class="CartGrams">@total_gram.ToString("0.##", culture) גרם קססה סה"כ</div>
+                                            <div class="CartGrams">@total_potent_gram.ToString("0.##", culture) גרם @item.strain_title</div>
+
+                                            @if (item.potency < 1)
+                                            {
+                                                <div class="CartGrams">@total_mixture_gram.ToString("0.##", culture) גרם @mixture_cat_title @item.mixture_title</div>
+                                            }
+                                        </div>
+                                    }
+                                }
                             else if (!string.IsNullOrWhiteSpace((string?)item.strain_title))
                             {
                                 <div class="abuCartItemDescription">@item.strain_title</div>
                             }
 
+                            @if (!showPricePerFaysal)
+                            {
                                 <div class="CartInfoItem" style="color:var(--green);">
                                     @(is_actions && total_gram <= 0 ? "מחיר ליחידה" : "מחיר לפייסל")<div class="CartPrice">@unit_sale_price.ToString("C1", culture)</div>
                                 </div>
+                            }
                              
 
                             @if (item.quanOfPackages > 1)
@@ -129,7 +371,7 @@
                     </div>
 
                     
-                    <div class="A">
+                    <div class="A @(isLiveCart ? "abuCartCardFooter" : "")">
                         @if (is_actions)
                         {
                             <button type="button" class="CartBtn abuCartRemove" aria-label="הסרת פריט" onclick="AjaxActions('CartAction', 'REMOVE','MainLoader', '@item.serial');">×</button>
@@ -141,15 +383,17 @@
                         
                         }
                         
-                        @if (item.quanOfPackages > 1)
-                        {
-                            <div class="CartIemPrice">@item.quanOfPackages יחידות - <b>@item_total.ToString("C0", culture)</b></div>
-                        }
-                        else
-                        {
-                            <div class="CartIemPrice"><b>@item_total.ToString("C0", culture)</b></div>
-                        }
-
+                        <div class="CartIemPrice">
+                            @if (showPricePerFaysal)
+                            {
+                                <small class="abuCartUnitPrice"><bdi>@unit_sale_price.ToString("C1", culture)</bdi> מחיר לפייסל</small>
+                            }
+                            @if (item.quanOfPackages > 1)
+                            {
+                                <span>@item.quanOfPackages יחידות - </span>
+                            }
+                            <b>@item_total.ToString("C0", culture)</b>
+                        </div>
 
                     </div>
 
@@ -166,43 +410,54 @@
             }
             order_total_including_shipping = order_total + shipping_charge;
 
-            <div class="A" style="text-align:right">
-                <div class="B">
+            if (isLiveCart)
+            {
+                string shippingLabel = shipping_charge > 0
+                    ? $"עלות משלוח {shipping_charge.ToString("C0", culture)}"
+                    : "משלוח חינם";
 
-                    <div class="B" style="float:left">
-                        <div class="B" style="text-align:right">
-                            <div class="ShCartTotalContainer" style="float:left">
-                                @if (shipping_charge > 0)
-                                {
-                                    <div class="ShCartTotal">
-                                        עלות משלוח @shipping_charge.ToString("C0", culture)
-                                    </div>
+                <span hidden data-cart-grand-total="@order_total_including_shipping.ToString(CultureInfo.InvariantCulture)" data-cart-shipping-label="@shippingLabel"></span>
+            }
+            else
+            {
+                <div class="A" style="text-align:right">
+                    <div class="B">
 
-                                }
-                                else
-                                {
-                                    <div class="ShCartTotal">
-                                        <b>משלוח חינם</b>
-                                    </div>
-                                }
+                        <div class="B" style="float:left">
+                            <div class="B" style="text-align:right">
+                                <div class="ShCartTotalContainer" style="float:left">
+                                    @if (shipping_charge > 0)
+                                    {
+                                        <div class="ShCartTotal">
+                                            עלות משלוח @shipping_charge.ToString("C0", culture)
+                                        </div>
+
+                                    }
+                                    else
+                                    {
+                                        <div class="ShCartTotal">
+                                            <b>משלוח חינם</b>
+                                        </div>
+                                    }
+
+                                </div>
 
                             </div>
+                            <div class="B" style="width:100%;">
+                                <div class="CartTotalContainer" style="float:left">
+                                    <span class="CartTotalMsg">סך הכל לתשלום</span>
+                                    <span class="CartTotal" data-cart-grand-total="@order_total_including_shipping.ToString(CultureInfo.InvariantCulture)">
+                                        @order_total_including_shipping.ToString("C0", culture)
+                                    </span>
+                                </div>
 
-                        </div>
-                        <div class="B" style="width:100%;">
-                            <div class="CartTotalContainer" style="float:left">
-                                <span class="CartTotalMsg">סך הכל לתשלום</span>
-                                <span class="CartTotal">
-                                    @order_total_including_shipping.ToString("C0", culture)
-                                </span>
+
                             </div>
-
-
                         </div>
+
                     </div>
-
                 </div>
-            </div>
+            }
 
 
         }
@@ -211,4 +466,171 @@
 </div>
 
     db.Close();
+}
+
+@if (isLiveCart)
+{
+    <style>
+        .abuCartPage .abuCartCard {
+            display: flow-root;
+            padding: 14px;
+            margin-block-end: 14px;
+            border-radius: 18px;
+            box-shadow: 0 3px 12px rgba(16, 70, 56, .07);
+        }
+
+        .abuCartPage .abuCartBundleCard {
+            border-inline-start: 3px solid var(--abu-brand, #104638);
+        }
+
+        .abuCartCardHeader {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-block-end: 10px;
+        }
+
+        .abuCartPage .abuCartCardHeader .CartRowTitle {
+            float: none;
+            width: auto;
+            min-width: 0;
+            margin: 0;
+            font-size: 1.125rem;
+            line-height: 1.3;
+            overflow-wrap: anywhere;
+        }
+
+        .abuCartThumbnail,
+        .abuCartBundleProducts img {
+            display: block;
+            flex: none;
+            object-fit: cover;
+            border-radius: 10px;
+            background: var(--abu-soft, #f2f7f4);
+        }
+
+        .abuCartPage .abuCartBundleProducts {
+            display: grid;
+            gap: 7px;
+            margin: 4px 0 12px;
+            margin-inline-start: 12px;
+            padding: 0;
+            padding-inline-start: 10px;
+            border-inline-start: 2px solid var(--abu-border, #dce7df);
+            list-style: none;
+        }
+
+        .abuCartPage .abuCartBundleProducts li {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            padding: 6px 8px;
+            border-radius: 10px;
+            background: var(--abu-soft, #f2f7f4);
+            color: var(--abu-ink, #153b31);
+            overflow-wrap: anywhere;
+        }
+
+        .abuCartUnitPrice,
+        .abuCartBundlePrice {
+            display: inline-flex;
+            align-items: baseline;
+            gap: 4px;
+            font-size: .75rem;
+            font-weight: 500;
+        }
+
+        .abuCartBundlePrice {
+            display: flex;
+            justify-content: flex-end;
+            margin-block-start: 6px;
+        }
+
+        .abuCartBundlePrice small {
+            font-size: inherit;
+        }
+
+        .abuCartBundlePrice strong {
+            font-size: .875rem;
+        }
+
+        .abuCartUnitPrice {
+            margin-inline-end: 6px;
+        }
+
+        .abuCartCustomSpecs {
+            margin-block-start: 8px;
+            padding: 8px 10px;
+            border: 1px solid var(--abu-border, #dce7df);
+            border-radius: 12px;
+            background: var(--abu-soft, #f2f7f4);
+            color: var(--abu-ink, #153b31);
+            font-size: .875rem;
+            line-height: 1.35;
+            text-align: start;
+        }
+
+        .abuCartSpecTitle {
+            color: var(--green, #104638);
+            font-weight: 700;
+        }
+
+        .abuCartSpecWeight {
+            margin-block: 2px 5px;
+            font-size: .8125rem;
+        }
+
+        .abuCartSpecRow {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding-block: 5px;
+            border-block-start: 1px solid var(--abu-border, #dce7df);
+        }
+
+        .abuCartSpecRow:last-child {
+            padding-block-end: 0;
+        }
+
+        .abuCartSpecComponent {
+            display: flex;
+            align-items: center;
+            min-width: 0;
+            gap: 7px;
+            overflow-wrap: anywhere;
+        }
+
+        .abuCartSpecComponent img {
+            display: block;
+            flex: none;
+            border-radius: 7px;
+            object-fit: cover;
+        }
+
+        .abuCartSpecRow bdi {
+            flex: none;
+            color: var(--abu-brand, #104638);
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .abuCartPage .abuCartCardFooter {
+            box-sizing: border-box;
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-block-start: 8px;
+            padding: 10px 0 0;
+            border-block-start: 1px solid var(--abu-border, #dce7df);
+        }
+
+        .abuCartPage .abuCartCardFooter .CartIemPrice {
+            float: none;
+            width: auto;
+            margin-inline-start: auto;
+            color: var(--abu-brand, #104638);
+        }
+    </style>
 }
