@@ -1,0 +1,102 @@
+@page
+@using System
+@using System.Linq
+@using Faysal.Helpers
+
+@{
+    Layout = null;
+    int.TryParse(ViewContext.HttpContext.Request.Query["strainId"].ToString(), out var strainId);
+    var culture = new System.Globalization.CultureInfo("he-IL");
+    var placeholder = Url.Content("~/images/nopic.jpg");
+    if (strainId <= 0)
+    {
+        ViewContext.HttpContext.Response.StatusCode = 404;
+        return;
+    }
+
+    using var db = Database.Open("faysal");
+    var strain = db.QuerySingle("SELECT title, cat_title, description FROM strainOptions WHERE id=@0", strainId);
+    if (strain == null)
+    {
+        ViewContext.HttpContext.Response.StatusCode = 404;
+        return;
+    }
+
+    var strainOption = OrderOptionsCache.Get().StrainOptions.Values
+        .FirstOrDefault(item => item.id == strainId && item.is_active == true && !item.is_deleted);
+    var gramCharge = strainOption?.gram_charge;
+
+    string title = Convert.ToString(strain.title) ?? "";
+    string category = Convert.ToString(strain.cat_title) ?? "";
+    string description = Convert.ToString(strain.description) ?? "";
+    var images = db.Query("SELECT file_id FROM strainImages WHERE is_deleted=0 AND is_show=1 AND strain_id=@0", strainId).ToList();
+    var feedbacks = db.Query("SELECT nick,rating,comment,ts FROM strainsFeedbacks WHERE strain_id=@0 AND is_public=1 AND is_publish=1 ORDER BY ts DESC", strainId).ToList();
+    var scores = feedbacks.Select(row => int.TryParse(Convert.ToString((object?)row.rating), out int score) ? score : 0)
+        .Where(score => score >= 1 && score <= 10)
+        .ToList();
+    var scoreText = scores.Count > 0 ? scores.Average().ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) : "";
+}
+
+@await Html.PartialAsync("/Pages/Shared/Partials/_AbuInfoStyles.cshtml")
+<section class="abuInfo abuBuilderStrainDetails" data-builder-strain-details dir="rtl">
+    @if (!string.IsNullOrWhiteSpace(category) || gramCharge.HasValue)
+    {
+        <div class="abuBuilderStrainHeading">
+            @if (!string.IsNullOrWhiteSpace(category))
+            {
+                <h2>@category</h2>
+            }
+            @if (gramCharge is decimal price)
+            {
+                <span class="abuBuilderChoicePrice abuBuilderStrainPrice">
+                    <bdi>@price.ToString("C", culture)</bdi>
+                    <small>לגרם</small>
+                </span>
+            }
+        </div>
+    }
+    <div class="abuInfoMedia">
+        @if (images.Count == 0)
+        {
+            <img class="abuInfoImage" src="@placeholder" alt="" />
+        }
+        @foreach (var image in images)
+        {
+            var imageUrl = Url.Content("~/pImgView") + "?id=" + Convert.ToString(image.file_id);
+            <img class="abuInfoImage" src="@imageUrl" alt="" data-placeholder="@placeholder" onerror="this.onerror=null; this.src=this.dataset.placeholder;" />
+        }
+    </div>
+    @if (!string.IsNullOrWhiteSpace(description))
+    {
+        <p>@description</p>
+    }
+</section>
+
+@if (scoreText.Length > 0)
+{
+    <template data-product-reviews data-rating="@scoreText" data-strain-name="@title">
+        <section class="abuInfo abuBuilderStrainReviews" aria-label="חוות דעת" dir="rtl">
+            @foreach (var feedback in feedbacks)
+            {
+                int.TryParse(Convert.ToString((object?)feedback.rating), out int reviewRating);
+                <article class="abuInfoCard">
+                    <div class="abuInfoReviewHeader">
+                        <strong>@feedback.nick</strong>
+                        @if (reviewRating >= 1 && reviewRating <= 10)
+                        {
+                            <span class="abuInfoStars" aria-label="@($"דירוג {reviewRating} מתוך 10")"><bdi>★ @reviewRating</bdi></span>
+                        }
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(Convert.ToString(feedback.comment)))
+                    {
+                        <p>@feedback.comment</p>
+                    }
+                    @if (feedback.ts is DateTime date)
+                    {
+                        <time class="abuInfoMeta" datetime="@date.ToString("yyyy-MM-dd")">@date.ToString("dd/MM/yyyy")</time>
+                    }
+                </article>
+            }
+        </section>
+    </template>
+}

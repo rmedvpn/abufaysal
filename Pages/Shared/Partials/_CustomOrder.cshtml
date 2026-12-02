@@ -39,21 +39,21 @@
         .OrderBy(item => item.id);
     var selectors = new[]
     {
-        (Key: "quan", Title: "כמות"),
-        (Key: "strain", Title: "זן"),
-        (Key: "paper", Title: "נייר"),
-        (Key: "MixturePotency", Title: "מינון"),
-        (Key: "mixture", Title: "פארש")
+        (Key: "quan", Title: "כמות", PickerTitle: "נא לבחור את הכמות המבוקשת"),
+        (Key: "strain", Title: "זן", PickerTitle: "נא לבחור את הזן המבוקש"),
+        (Key: "paper", Title: "נייר", PickerTitle: "נא לבחור את הנייר המבוקש"),
+        (Key: "MixturePotency", Title: "מינון", PickerTitle: "נא לבחור את המינון המבוקש"),
+        (Key: "mixture", Title: "פארש", PickerTitle: "נא לבחור את הפארש המבוקש")
     };
 }
 
-<section class="abuBuilder" data-order-view="custom" data-price-url="@Url.Page("/Scripts/AjaxHandler")" dir="rtl">
+<section class="abuBuilder" data-order-view="custom" data-thumbnail-placeholder="@Url.Content("~/images/nopic.jpg")" data-price-url="@Url.Page("/Scripts/AjaxHandler")" dir="rtl">
     <div class="abuBuilderInner">
         <div class="abuCatalogLogo">
             <img src="@Url.Content("~/images/smallLogo.png")" alt="אבו פייסל" />
         </div>
 
-        <h1 class="abuBuilderHeading">מה מגלגלים לך היום?</h1>
+        <h1 class="abuBuilderHeading">מה לגלגל לך היום?</h1>
         <form id="CalcItemCostForm">
             <input type="hidden" name="ver" value="ver2" />
             <input type="hidden" id="cartItemsCnt" value="@items_cnt" />
@@ -63,9 +63,11 @@
             @foreach (var selector in selectors)
             {
                 <input type="hidden" id="@selector.Key" name="@selector.Key" />
-                <button type="button" class="abuBuilderOption" data-builder-key="@selector.Key" data-builder-title="@selector.Title" aria-controls="CatalogBundlePanel" aria-expanded="false" onclick="OpenBuilderPicker(this)">
+                <button type="button" class="abuBuilderOption" data-builder-key="@selector.Key" data-builder-title="@selector.PickerTitle" aria-controls="CatalogBundlePanel" aria-expanded="false" onclick="OpenBuilderPicker(this)">
+                    <span class="abuBuilderOptionCheck" aria-hidden="true">✓</span>
                     <span class="abuBuilderOptionTitle">@selector.Title</span>
-                    <span id="selected_@(selector.Key)" class="SelectedPropTitle"></span>
+                    <span class="abuBuilderOptionGraphic" aria-hidden="true" dir="ltr"></span>
+                    <span id="selected_@(selector.Key)" class="SelectedPropTitle" dir="auto"></span>
                     <span class="abuBuilderOptionIcon" aria-hidden="true">+</span>
                 </button>
             }
@@ -77,11 +79,11 @@
         <template data-builder-options="quan">
             @foreach (var item in quanOptions)
             {
-                <button type="button" class="catalogBundleChoice abuBuilderChoice" data-option-id="@item.id" data-option-title="@item.title">
+                <button type="button" class="catalogBundleChoice abuBuilderChoice" data-option-id="@item.id" data-option-title="@item.title" data-option-graphic="@(item.quan?.ToString(culture))">
                     <span>@item.title</span>
                     @if (item.labor_charge is decimal customerCharge)
                     {
-                        <span style="margin-inline-start:auto;white-space:nowrap;font-size:13px;">
+                        <span class="abuBuilderChoicePrice">
                             <bdi>@customerCharge.ToString("C", culture)</bdi>
                         </span>
                     }
@@ -93,20 +95,20 @@
         <template data-builder-options="strain">
             @foreach (var item in strainOptions)
             {
-                var infoUrl = Url.Content("~/Caller") + "?p1=StrainInfo&p2=" + item.id;
-                <div class="abuBuilderChoiceWithInfo">
-                    <button type="button" class="catalogBundleChoice abuBuilderChoice" data-option-id="@item.id" data-option-title="@item.title">
-                        <img src="@Url.Content("~/pImgView")?strain_id=@item.id" alt="" loading="lazy" />
-                        <span>@item.title <small>@item.cat_title</small></span>
-                        @if (item.gram_charge is decimal customerCharge)
-                        {
-                            <span style="margin-inline-start:auto;white-space:nowrap;font-size:13px;">
-                                <bdi>@customerCharge.ToString("C", culture)</bdi> לגרם
-                            </span>
-                        }
-                    </button>
-                    <button type="button" class="abuBuilderInfo" data-info-url="@infoUrl" aria-label="מידע על @item.title">?</button>
-                </div>
+                var infoUrl = Url.Page("/BuilderStrainInfo", new { strainId = item.id });
+                <button type="button" class="catalogBundleChoice abuBuilderChoice abuBuilderStrainChoice" data-option-id="@item.id" data-option-title="@item.title" data-strain-info-url="@infoUrl">
+                    <img src="@Url.Content("~/pImgView")?strain_id=@item.id" alt="" loading="lazy" />
+                    <span class="abuBuilderStrainChoiceText">
+                        <strong dir="auto">@item.title</strong>
+                        <small>@item.cat_title</small>
+                    </span>
+                    @if (item.gram_charge is decimal customerCharge)
+                    {
+                        <span class="abuBuilderChoicePrice">
+                            <bdi>@customerCharge.ToString("C", culture)</bdi> <small>לגרם</small>
+                        </span>
+                    }
+                </button>
             }
         </template>
 
@@ -123,14 +125,14 @@
             </label>
             @foreach (var item in paperOptions)
             {
-                <button type="button" class="catalogBundleChoice abuBuilderChoice" data-option-id="@item.id" data-option-title="@item.title">@item.title</button>
+                <button type="button" class="catalogBundleChoice abuBuilderChoice" data-option-id="@item.id" data-option-title="@item.title" data-option-graphic="@(item.gram_in_unit?.ToString("0.####", culture))">@item.title</button>
             }
         </template>
 
         <template data-builder-options="MixturePotency">
             @foreach (var item in mixturePotencyOptions)
             {
-                <button type="button" class="catalogBundleChoice abuBuilderChoice" data-option-id="@item.id" data-option-title="@item.title">@item.title</button>
+                <button type="button" class="catalogBundleChoice abuBuilderChoice" data-option-id="@item.id" data-option-title="@item.title" data-option-graphic="@(item.potency?.ToString("0.##%", culture))">@item.title</button>
             }
         </template>
 
@@ -142,8 +144,8 @@
                     <span>@item.title <small>@item.cat_title</small></span>
                     @if (item.gram_charge is decimal customerCharge)
                     {
-                        <span style="margin-inline-start:auto;white-space:nowrap;font-size:13px;">
-                            <bdi>@customerCharge.ToString("C", culture)</bdi> לגרם
+                        <span class="abuBuilderChoicePrice">
+                            <bdi>@customerCharge.ToString("C", culture)</bdi> <small>לגרם</small>
                         </span>
                     }
                 </button>

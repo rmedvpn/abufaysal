@@ -18,7 +18,7 @@
     else
     {
         using var db = Database.Open("faysal");
-        var strain = db.QuerySingle("SELECT title, cat_title, description, rating FROM strainOptions WHERE id=@0", strainId);
+        var strain = db.QuerySingle("SELECT title, cat_title, description FROM strainOptions WHERE id=@0", strainId);
         if (strain == null)
         {
             <p role="status">פרטי הזן אינם זמינים.</p>
@@ -30,13 +30,12 @@
             string title = Convert.ToString(strain.title) ?? "";
             string category = Convert.ToString(strain.cat_title) ?? "";
             string description = Convert.ToString(strain.description) ?? "";
-            int.TryParse(Convert.ToString((object?)strain.rating), out int rating);
+            var ratings = feedbacks.Select(row => Convert.ToInt32((object?)row.rating)).Where(score => score >= 1 && score <= 10).ToList();
 
-            <article class="abuInfoCard">
-                <h1>@title</h1>
+            <article class="abuInfoCard abuStrainProfile">
                 @if (!string.IsNullOrWhiteSpace(category) && category != title)
                 {
-                    <p class="abuInfoMeta">@category</p>
+                    <h1>@category</h1>
                 }
                 <div class="abuInfoMedia">
                     @if (images.Count == 0)
@@ -55,39 +54,49 @@
                 }
             </article>
 
-            if (feedbacks.Count > 0)
+            if (ratings.Count > 0)
             {
-                <section aria-label="חוות דעת">
-                    <div class="abuInfoReviewHeader">
-                        <h2>חוות דעת</h2>
-                        @if (rating > 0)
-                        {
-                            <span class="abuInfoStars" role="img" aria-label="@($"דירוג {rating} מתוך 10")">@(new string('★', Math.Min(rating, 10)))</span>
-                        }
-                    </div>
-                    @foreach (var feedback in feedbacks)
-                    {
-                        int.TryParse(Convert.ToString((object?)feedback.rating), out int reviewRating);
-                        <article class="abuInfoCard">
-                            <div class="abuInfoReviewHeader">
-                                <strong>@feedback.nick</strong>
-                                @if (reviewRating > 0)
-                                {
-                                    <span class="abuInfoStars" role="img" aria-label="@($"דירוג {reviewRating} מתוך 10")">@(new string('★', Math.Min(reviewRating, 10)))</span>
-                                }
-                            </div>
-                            @if (!string.IsNullOrWhiteSpace(Convert.ToString(feedback.comment)))
+                var scoreText = ratings.Average().ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+                <template data-product-reviews data-rating="@scoreText" data-strain-name="@title">
+                    <section class="abuInfo abuProductReviews" dir="rtl" aria-label="חוות דעת">
+                        <div>
+                            @foreach (var feedback in feedbacks)
                             {
-                                <p>@feedback.comment</p>
+                                int.TryParse(Convert.ToString((object?)feedback.rating), out int reviewRating);
+                                <article class="abuProductReview">
+                                    <div class="abuInfoReviewHeader">
+                                        <strong>@feedback.nick</strong>
+                                        @if (reviewRating > 0)
+                                        {
+                                            <span class="abuInfoStars" role="img" aria-label="@($"דירוג {reviewRating} מתוך 10")">@(new string('★', Math.Min(reviewRating, 10)))</span>
+                                        }
+                                    </div>
+                                    @if (!string.IsNullOrWhiteSpace(Convert.ToString(feedback.comment)))
+                                    {
+                                        <p>@feedback.comment</p>
+                                    }
+                                    @if (feedback.ts is DateTime date)
+                                    {
+                                        <time class="abuInfoMeta" datetime="@date.ToString("yyyy-MM-dd")">@date.ToString("dd/MM/yyyy")</time>
+                                    }
+                                </article>
                             }
-                            @if (feedback.ts is DateTime date)
-                            {
-                                <time class="abuInfoMeta" datetime="@date.ToString("yyyy-MM-dd")">@date.ToString("dd/MM/yyyy")</time>
-                            }
-                        </article>
-                    }
-                </section>
+                        </div>
+                    </section>
+                </template>
             }
         }
     }
 </section>
+
+<style>
+    .abuStrainInfoSheet .abuInfo {
+        padding: 0;
+    }
+
+    .abuStrainInfoSheet .abuStrainProfile {
+        margin: 0;
+        padding: 0;
+        border: 0;
+    }
+</style>

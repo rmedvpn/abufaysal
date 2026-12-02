@@ -182,9 +182,10 @@ body.abuStorefrontLayout {
 
 .abuBuilderOption {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    --abu-builder-graphic-size: 2.5rem;
+    grid-template-columns: 1.125rem 3.25rem var(--abu-builder-graphic-size) minmax(0, 1fr) auto;
+    column-gap: clamp(4px, 2vw, 9px);
     align-items: center;
-    gap: 9px;
     box-sizing: border-box;
     width: 100%;
     min-height: 50px;
@@ -199,6 +200,40 @@ body.abuStorefrontLayout {
 }
 
 .abuBuilderOptionTitle { font-size: 17px; font-weight: 700; }
+.abuBuilderOptionGraphic {
+    display: grid;
+    place-items: center;
+    inline-size: var(--abu-builder-graphic-size);
+    block-size: var(--abu-builder-graphic-size);
+    overflow: hidden;
+    border-radius: 10px;
+    background: #dfeee5;
+    color: var(--abu-brand, #104638);
+    font-size: .875rem;
+    font-weight: 750;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+}
+.abuBuilderOptionGraphic:empty { visibility: hidden; }
+.abuBuilderOptionGraphic img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.abuBuilderOptionCheck {
+    visibility: hidden;
+    color: #227349;
+    font-size: 1.125rem;
+    font-weight: 700;
+    text-align: center;
+}
+.abuBuilderOption.is-selected {
+    background: var(--abu-soft, #f2f7f4);
+    border-color: #b6d4c2;
+    color: #227349;
+}
+.abuBuilderOption.is-selected .abuBuilderOptionCheck { visibility: visible; }
 .abuBuilderOption .SelectedPropTitle {
     float: none;
     position: static;
@@ -207,7 +242,9 @@ body.abuStorefrontLayout {
     margin: 0;
     padding: 0;
     color: var(--abu-muted, #53665d);
-    font-size: 13px;
+    font-size: 1rem;
+    font-weight: 600;
+    text-align: right;
     white-space: normal;
     overflow-wrap: anywhere;
 }
@@ -259,6 +296,32 @@ body.abuStorefrontLayout {
 .abuBuilderQuotePrice { font-size: 22px; color: var(--abu-brand, #104638); }
 .abuBuilderMeta { font-size: 13px; color: var(--abu-muted, #53665d); }
 .abuBuilderQuoteDetails { margin: 8px 0 12px; line-height: 1.55; }
+.abuBuilder[data-price-url] .abuBuilderQuotePrice { font-size: 1.625rem; }
+.abuBuilder[data-price-url] .abuBuilderMeta { font-size: 1rem; }
+.abuBuilder[data-price-url] .abuBuilderQuoteTop .abuBuilderStepper { display: none; }
+
+#SiteBottomBarBuilderQuantity[hidden] { display: none; }
+#SiteBottomBarBuilderQuantity {
+    flex: none;
+    gap: 4px;
+    padding-inline: 4px;
+    border-radius: 20px;
+    background: var(--abu-soft, #f2f7f4);
+    color: var(--abu-brand, #104638);
+    box-shadow: 0 2px 12px rgb(0 0 0 / 12%);
+    pointer-events: auto;
+}
+#SiteBottomBarBuilderQuantity button {
+    min-width: 44px;
+    min-height: 44px;
+    font-size: 1.125rem;
+}
+#SiteBottomBarBuilderQuantity button:disabled { opacity: .5; cursor: default; }
+#SiteBottomBarBuilderQuantity span {
+    min-width: 2ch;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
 
 .abuBuilderStepper {
     display: inline-flex;
@@ -292,7 +355,8 @@ body.abuStorefrontLayout {
     font: inherit;
     text-align: start;
 }
-.abuBuilderPickerBody .abuBuilderChoice[aria-pressed="true"] {
+.abuBuilderPickerBody .abuBuilderChoice[aria-pressed="true"],
+.abuBuilderPickerBody .abuBuilderChoice[aria-current="true"] {
     border-color: var(--abu-brand, #104638);
     font-weight: 700;
 }
@@ -304,17 +368,83 @@ body.abuStorefrontLayout {
     border-radius: 6px;
 }
 .abuBuilderChoice small { display: block; color: var(--abu-muted, #53665d); }
-.abuBuilderChoiceWithInfo { display: flex; align-items: center; gap: 5px; }
-.abuBuilderInfo {
-    flex: none;
-    width: 44px;
-    height: 44px;
-    border: 1px solid var(--abu-border, #dce7df);
-    border-radius: 50%;
+.abuBuilderStrainChoice img {
+    width: 52px;
+    height: 52px;
+    border-radius: 10px;
     background: #fff;
+}
+.abuBuilderStrainChoiceText { min-width: 0; overflow-wrap: anywhere; }
+.abuBuilderStrainChoiceText strong {
+    display: block;
+    text-align: right;
+    font-size: 1.125rem;
+    font-weight: 750;
+    line-height: 1.2;
+}
+.abuBuilderStrainChoiceText small {
+    margin-block-start: 2px;
+    font-size: .8125rem;
+    font-weight: 400;
+}
+.abuBuilderChoicePrice {
+    display: grid;
+    gap: 2px;
+    flex: none;
+    justify-items: center;
+    margin-inline-start: auto;
+    padding: 6px 8px;
+    border-radius: 8px;
+    background: #dfeee5;
     color: var(--abu-brand, #104638);
-    font: inherit;
-    cursor: pointer;
+    line-height: 1.15;
+}
+.abuBuilderChoicePrice bdi { font-size: 1.0625rem; font-weight: 800; white-space: nowrap; }
+.abuBuilderChoicePrice small { font-size: .75rem; }
+.abuBuilderStrainSheet .abuInfo { padding: 0; }
+.abuBuilderStrainHeading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-block-end: 10px;
+}
+.abuBuilderStrainHeading h2 { margin: 0; }
+.abuBuilderStrainHeading .abuBuilderStrainPrice {
+    grid-auto-flow: column;
+    align-items: baseline;
+    gap: 5px;
+}
+
+.catalogBundleHeader:has(+ #CatalogBundleContent .abuBuilderStrainSheet) {
+    position: relative;
+}
+.catalogBundleHeader:has(+ #CatalogBundleContent .abuBuilderStrainSheet) #CatalogBundlePanelTitle:has(.abuProductReviewsToggle) {
+    padding-inline-end: 72px;
+    overflow-wrap: anywhere;
+}
+.catalogBundleHeader:has(+ #CatalogBundleContent .abuBuilderStrainSheet) .abuProductReviewsToggle {
+    position: absolute;
+    inset-inline-end: 52px;
+    inset-block-start: 0;
+    min-height: 44px;
+    margin: 0;
+    padding: 0;
+    font-size: 12px;
+    white-space: nowrap;
+}
+.catalogBundleHeader:has(+ #CatalogBundleContent .abuBuilderStrainSheet) .abuProductRatingBadge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 7px;
+    border-radius: 7px;
+    background: #f2f5eb;
+    color: var(--abu-brand, #104638);
+    line-height: 1.25;
+}
+.catalogBundleHeader:has(+ #CatalogBundleContent .abuBuilderStrainSheet) .abuProductRatingStar {
+    color: #a67812;
+    font-size: 14px;
 }
 .abuBuilderColor { display: grid; gap: 4px; margin-bottom: 12px; }
 .abuBuilderColor select {
