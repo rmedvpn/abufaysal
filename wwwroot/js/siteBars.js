@@ -718,25 +718,47 @@ function OpenBuilderPicker(trigger) {
         button.setAttribute(state, String(button.dataset.optionId === selected));
     }
     const color = body.querySelector("[data-paper-color]");
-    if (color) color.value = form.elements.namedItem("paperColor").value;
+    if (color) {
+        const colorLabel = color.closest("label");
+        const savedColor = form.elements.namedItem("paperColor").value;
+        color.value = savedColor;
+        if (color.selectedIndex < 0) color.value = "0";
+        if (!selected) colorLabel.remove();
+
+        color.onchange = () => {
+            if (catalogBundlePicker !== picker) return;
+            colorLabel.remove();
+            const size = body.querySelector('[data-option-id][aria-pressed="true"]') || body.querySelector("[data-option-id]");
+            size?.focus({ preventScroll: true });
+        };
+    }
     if (!body.querySelector("[data-option-id]")) {
         const empty = document.createElement("p");
         empty.textContent = "אין אפשרויות זמינות";
         body.appendChild(empty);
     }
 
-    function selectChoice(choice) {
+    function selectChoice(choice, colorOption) {
         if (catalogBundlePicker !== picker) return;
 
         form.elements.namedItem(key).value = choice.dataset.optionId;
-        let title = choice.dataset.optionTitle || choice.textContent.trim();
-        if (color) {
-            const colorTitle = color.selectedOptions[0]?.dataset.colorTitle || "";
-            form.elements.namedItem("paperColor").value = color.value || "0";
+        const title = choice.dataset.optionTitle || choice.textContent.trim();
+        let subtitleText = choice.dataset.optionSubtitle?.trim();
+        if (colorOption) {
+            const colorTitle = colorOption.dataset.colorTitle || "";
+            form.elements.namedItem("paperColor").value = colorOption.value;
             form.elements.namedItem("paper_color").value = colorTitle;
-            if (colorTitle) title += " · " + colorTitle;
+            subtitleText = colorTitle || colorOption.textContent.trim();
         }
-        trigger.querySelector(".SelectedPropTitle").textContent = title;
+        const selectedTitle = trigger.querySelector(".SelectedPropTitle");
+        selectedTitle.textContent = title;
+        if (subtitleText) {
+            const subtitle = document.createElement("small");
+            subtitle.className = "abuBuilderOptionSubtitle";
+            subtitle.dir = "auto";
+            subtitle.textContent = subtitleText;
+            selectedTitle.appendChild(subtitle);
+        }
         const graphic = trigger.querySelector(".abuBuilderOptionGraphic");
         const thumbnail = choice.querySelector("img");
         if (thumbnail) {
@@ -761,6 +783,21 @@ function OpenBuilderPicker(trigger) {
 
         if (key === "strain") {
             OpenStrainDetails(picker, body, choice, null, () => selectChoice(choice));
+        } else if (color) {
+            const choices = document.createDocumentFragment();
+            for (const option of color.options) {
+                const button = document.createElement("button");
+                button.type = "button";
+                button.className = "catalogBundleChoice abuBuilderChoice";
+                button.textContent = option.textContent;
+                button.onclick = () => selectChoice(choice, option);
+                choices.appendChild(button);
+            }
+            document.getElementById("CatalogBundlePanelTitle").textContent = "נא לבחור את צבע הנייר";
+            body.onclick = null;
+            body.replaceChildren(choices);
+            body.scrollTop = 0;
+            body.firstElementChild?.focus({ preventScroll: true });
         } else {
             selectChoice(choice);
         }

@@ -804,7 +804,14 @@ function CartChangeQuan(theAction) {
         minimumFractionDigits: 0,
         maximumFractionDigits: 2
     });
-    console.log("unit_price " + formattedPrice)
+    const quoteCurrencyPrefix = UnitPricedisplayElement.dataset.quoteCurrencyPrefix;
+    if (quoteCurrencyPrefix) {
+        const amount = tot_price.toLocaleString("he-IL", {
+            minimumFractionDigits: 0,
+            maximumFractionDigits: 2
+        });
+        formattedPrice = "\u2066" + quoteCurrencyPrefix + " " + amount + "\u2069";
+    }
 
     displayElement.innerHTML = InputElement.value;
     UnitPricedisplayElement.innerHTML = formattedPrice;
@@ -818,7 +825,10 @@ function CartChangeQuan(theAction) {
     }
 
     TotalGramdisplayElement.innerHTML = formatGrams(new_total_gram);
-    TotalPotentGramdisplayElement.innerHTML = formatGrams(new_total_potent_gram);
-    TotalMixtureGramdisplayElement.innerHTML = formatGrams(new_total_mixture_gram);
+    // The builder breakdown shows component weights and charges for one package.
+    if (!quoteCurrencyPrefix) {
+        TotalPotentGramdisplayElement.innerHTML = formatGrams(new_total_potent_gram);
+        TotalMixtureGramdisplayElement.innerHTML = formatGrams(new_total_mixture_gram);
+    }
 }
 

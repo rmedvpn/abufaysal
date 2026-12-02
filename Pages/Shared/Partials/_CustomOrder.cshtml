@@ -1,5 +1,6 @@
 ﻿@using System
 @using System.Linq
+@using System.Text.RegularExpressions
 @using Faysal.Helpers
 
 @{
@@ -96,7 +97,7 @@
             @foreach (var item in strainOptions)
             {
                 var infoUrl = Url.Page("/BuilderStrainInfo", new { strainId = item.id });
-                <button type="button" class="catalogBundleChoice abuBuilderChoice abuBuilderStrainChoice" data-option-id="@item.id" data-option-title="@item.title" data-strain-info-url="@infoUrl">
+                <button type="button" class="catalogBundleChoice abuBuilderChoice abuBuilderStrainChoice" data-option-id="@item.id" data-option-title="@item.title" data-option-subtitle="@item.cat_title" data-strain-info-url="@infoUrl">
                     <img src="@Url.Content("~/pImgView")?strain_id=@item.id" alt="" loading="lazy" />
                     <span class="abuBuilderStrainChoiceText">
                         <strong dir="auto">@item.title</strong>
@@ -113,7 +114,11 @@
         </template>
 
         <template data-builder-options="paper">
-            <label class="abuBuilderColor">
+            @foreach (var item in paperOptions)
+            {
+                <button type="button" class="catalogBundleChoice abuBuilderChoice" data-option-id="@item.id" data-option-title="@item.title" data-option-graphic="@(item.gram_in_unit?.ToString("0.####", culture))">@item.title</button>
+            }
+            <label class="abuBuilderColor" style="margin-block-start:12px;">
                 צבע הנייר
                 <select data-paper-color>
                     <option value="0" data-color-title="">לא משנה</option>
@@ -123,23 +128,21 @@
                     }
                 </select>
             </label>
-            @foreach (var item in paperOptions)
-            {
-                <button type="button" class="catalogBundleChoice abuBuilderChoice" data-option-id="@item.id" data-option-title="@item.title" data-option-graphic="@(item.gram_in_unit?.ToString("0.####", culture))">@item.title</button>
-            }
         </template>
 
         <template data-builder-options="MixturePotency">
             @foreach (var item in mixturePotencyOptions)
             {
-                <button type="button" class="catalogBundleChoice abuBuilderChoice" data-option-id="@item.id" data-option-title="@item.title" data-option-graphic="@(item.potency?.ToString("0.##%", culture))">@item.title</button>
+                var titleParts = Regex.Split(item.title ?? "", @"\s*[-–—]\s*(?=\d+(?:[.,]\d+)?\s*%)");
+                var subtitle = titleParts.Length > 1 ? string.Join(" – ", titleParts.Skip(1)) : "";
+                <button type="button" class="catalogBundleChoice abuBuilderChoice" data-option-id="@item.id" data-option-title="@titleParts[0]" data-option-subtitle="@subtitle" data-option-graphic="@(item.potency?.ToString("0.##%", culture))">@item.title</button>
             }
         </template>
 
         <template data-builder-options="mixture">
             @foreach (var item in mixtureOptions)
             {
-                <button type="button" class="catalogBundleChoice abuBuilderChoice" data-option-id="@item.id" data-option-title="@item.title">
+                <button type="button" class="catalogBundleChoice abuBuilderChoice" data-option-id="@item.id" data-option-title="@item.title" data-option-subtitle="@item.cat_title">
                     <img src="@Url.Content("~/MixOptImgView")?id=@item.id" alt="" loading="lazy" />
                     <span>@item.title <small>@item.cat_title</small></span>
                     @if (item.gram_charge is decimal customerCharge)

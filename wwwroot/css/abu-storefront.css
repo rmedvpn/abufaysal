@@ -249,6 +249,14 @@ body.abuStorefrontLayout {
     overflow-wrap: anywhere;
 }
 
+.abuBuilderOptionSubtitle {
+    display: block;
+    margin-block-start: 2px;
+    color: var(--abu-muted, #53665d);
+    font-size: .8125rem;
+    font-weight: 400;
+}
+
 .abuBuilderOptionIcon {
     display: grid;
     place-items: center;
