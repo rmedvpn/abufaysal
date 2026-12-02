@@ -18,13 +18,26 @@
         .Where(item => item.is_active == true)
         .OrderBy(item => item.title, StringComparer.Create(culture, ignoreCase: true));
 
+    var fallbackMixtureId = mixtureOptions
+        .Where(item => item.gram_cost.HasValue && item.multiplier.HasValue && item.gram_charge.HasValue)
+        .OrderBy(item => item.id)
+        .Select(item => (int?)item.id)
+        .FirstOrDefault();
+
     var mixturePotencyOptions = options.PotencyOptions.Values
         .Where(item => item.is_active == true && item.potency.HasValue)
-        .OrderBy(item => item.id);
+        .OrderBy(item => item.id)
+        .ToList();
+    var minPotency = mixturePotencyOptions.Min(item => item.potency) ?? 0m;
+    var maxPotency = mixturePotencyOptions.Max(item => item.potency) ?? minPotency;
+    var potencyRange = maxPotency - minPotency;
 
     var paperOptions = options.PaperOptions.Values
         .Where(item => item.is_active == true)
-        .OrderByDescending(item => item.gram_in_unit);
+        .OrderByDescending(item => item.gram_in_unit)
+        .ToList();
+    var largestPaper = paperOptions.Max(item => item.gram_in_unit).GetValueOrDefault();
+    var paperIcon = Url.Content("~/images/paper_icon.png");
 
     var paperColors = options.PaperColors.Values
         .Where(color => color.is_active == true)
@@ -48,7 +61,34 @@
     };
 }
 
-<section class="abuBuilder" data-order-view="custom" data-thumbnail-placeholder="@Url.Content("~/images/nopic.jpg")" data-price-url="@Url.Page("/Scripts/AjaxHandler")" dir="rtl">
+<style>
+    .abuBuilder .abuBuilderOption[data-builder-key="mixture"]:disabled {
+        background: #f4f6f5;
+        color: var(--abu-muted, #53665d);
+        cursor: default;
+    }
+    .abuBuilder .abuBuilderOption[data-builder-key="mixture"]:disabled .abuBuilderOptionGraphic,
+    .abuBuilder .abuBuilderOption[data-builder-key="mixture"]:disabled .SelectedPropTitle,
+    .abuBuilder .abuBuilderOption[data-builder-key="mixture"]:disabled .abuBuilderOptionCheck,
+    .abuBuilder .abuBuilderOption[data-builder-key="mixture"]:disabled .abuBuilderOptionIcon {
+        visibility: hidden;
+    }
+    .abuBuilder .abuBuilderOption[data-builder-key="mixture"]:disabled .abuBuilderOptionIcon {
+        grid-column: 5;
+        grid-row: 1;
+    }
+    .abuBuilder .abuBuilderOption[data-builder-key="mixture"]:disabled .SelectedPropTitle {
+        grid-column: 4;
+        grid-row: 1;
+    }
+    .abuBuilder .abuBuilderNoMixture {
+        grid-column: 4;
+        grid-row: 1;
+        font-size: .875rem;
+    }
+</style>
+
+<section class="abuBuilder" data-order-view="custom" data-fallback-mixture-id="@fallbackMixtureId" data-thumbnail-placeholder="@Url.Content("~/images/nopic.jpg")" data-price-url="@Url.Page("/Scripts/AjaxHandler")" dir="rtl">
     <div class="abuBuilderInner">
         <div class="abuCatalogLogo">
             <img src="@Url.Content("~/images/smallLogo.png")" alt="אבו פייסל" />
@@ -70,6 +110,10 @@
                     <span class="abuBuilderOptionGraphic" aria-hidden="true" dir="ltr"></span>
                     <span id="selected_@(selector.Key)" class="SelectedPropTitle" dir="auto"></span>
                     <span class="abuBuilderOptionIcon" aria-hidden="true">+</span>
+                    @if (selector.Key == "mixture")
+                    {
+                        <span class="abuBuilderNoMixture" hidden>ללא פארש</span>
+                    }
                 </button>
             }
 
@@ -116,26 +160,33 @@
         <template data-builder-options="paper">
             @foreach (var item in paperOptions)
             {
-                <button type="button" class="catalogBundleChoice abuBuilderChoice" data-option-id="@item.id" data-option-title="@item.title" data-option-graphic="@(item.gram_in_unit?.ToString("0.####", culture))">@item.title</button>
+                var width = largestPaper > 0m ? Math.Max(28, (int)Math.Round(96m * item.gram_in_unit.GetValueOrDefault() / largestPaper)) : 48;
+                <button type="button" class="catalogBundleChoice abuBuilderChoice" data-option-id="@item.id" data-option-title="@item.title" data-option-graphic="@(item.gram_in_unit?.ToString("0.####", culture))">
+                    <span>@item.title</span>
+                    <span aria-hidden="true" style="width:@(width)px;aspect-ratio:471 / 97;flex-shrink:0;margin-inline-start:auto;background:url('@paperIcon') center / contain no-repeat;"></span>
+                </button>
             }
-            <label class="abuBuilderColor" style="margin-block-start:12px;">
-                צבע הנייר
-                <select data-paper-color>
-                    <option value="0" data-color-title="">לא משנה</option>
-                    @foreach (var color in paperColors)
-                    {
-                        <option value="@color.id" data-color-title="@color.title">@color.title</option>
-                    }
-                </select>
-            </label>
+            <template data-paper-colors>
+                <button type="button" class="catalogBundleChoice abuBuilderChoice" data-color-value="0" data-color-title="">לא משנה</button>
+                @foreach (var color in paperColors)
+                {
+                    <button type="button" class="catalogBundleChoice abuBuilderChoice" data-color-value="@color.id" data-color-title="@color.title">@color.title</button>
+                }
+            </template>
         </template>
 
         <template data-builder-options="MixturePotency">
             @foreach (var item in mixturePotencyOptions)
             {
+                var shade = potencyRange > 0m ? (item.potency.GetValueOrDefault() - minPotency) / potencyRange : 0m;
+                var tint = (0.05m + shade * 0.25m).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
                 var titleParts = Regex.Split(item.title ?? "", @"\s*[-–—]\s*(?=\d+(?:[.,]\d+)?\s*%)");
                 var subtitle = titleParts.Length > 1 ? string.Join(" – ", titleParts.Skip(1)) : "";
-                <button type="button" class="catalogBundleChoice abuBuilderChoice" data-option-id="@item.id" data-option-title="@titleParts[0]" data-option-subtitle="@subtitle" data-option-graphic="@(item.potency?.ToString("0.##%", culture))">@item.title</button>
+                var percentage = item.potency?.ToString("0.##%", culture);
+                <button type="button" class="catalogBundleChoice abuBuilderChoice" data-option-id="@item.id" data-option-title="@titleParts[0]" data-option-subtitle="@subtitle" data-is-pure="@(item.potency == 1m ? "true" : "false")" style="background-color:rgba(16,70,56,@(tint));" data-option-graphic="@percentage">
+                    <span>@titleParts[0]</span>
+                    <span class="abuBuilderChoicePrice"><bdi>@percentage</bdi></span>
+                </button>
             }
         </template>
 

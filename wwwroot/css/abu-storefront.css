@@ -536,3 +536,44 @@ body.abuStorefrontLayout {
     color: var(--abu-brand, #104638);
 }
 #SiteBottomBarCartReset[hidden] { display: none; }
+
+.abuInlineReviewActions {
+    display: flex;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    margin-inline-start: auto;
+}
+.abuProductStrainSpec:has(.abuInlineReviewActions) { flex-wrap: wrap; }
+.abuInlineReviewHeading {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.abuInlineReviewHeading h1 { margin: 0; }
+.abuInlineReviewsButton {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 36px;
+    padding: 4px 8px;
+    border: 1px solid var(--abu-border, #dce7df);
+    border-radius: 8px;
+    background: var(--abu-soft, #f2f7f4);
+    color: var(--abu-brand, #104638);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+.abuInlineReviewsButton:focus-visible {
+    outline: 2px solid var(--abu-brand, #104638);
+    outline-offset: 2px;
+}
+.abuInlineReviewScore { display: inline-flex; align-items: center; gap: 4px; }
+.abuInlineReviewStar { color: #8a620d; }
+.abuInlineReviewsReturn { margin-block-start: 10px; }
+.abuStrainProfile > .abuInlineReviewActions,
+.abuBuilderStrainDetails > .abuInlineReviewActions { margin-block-start: 8px; }

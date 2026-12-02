@@ -38,6 +38,7 @@
     if (mixturePotency <= 0) { retTxtHtml += "נא לבחור את המינון המבוקש!<br>"; }
     if (mixture <= 0) { retTxtHtml += "נא לבחור את התערובת המבוקשת!<br>"; }
 
+    int pieces_per_package = 0;
     decimal total_gram = 0;
     decimal total_potent_gram = 0;
     decimal total_mixture_gram = 0;
@@ -49,6 +50,7 @@
     decimal mixture_pack_charge = 0;
     decimal labor_pack_charge = 0;
     decimal pack_rounding = 0;
+    string paper_option_label = "";
     string strain_option_title = "";
     string mixture_option_title = "";
     string mixture_option_cat_title = "";
@@ -58,6 +60,7 @@
         var quote = AbuCartPricing.Calculate(OrderOptionsCache.Get(), quan, strain, paper, mixturePotency, mixture);
         if (quote != null)
         {
+            pieces_per_package = quote.Units;
             total_gram = quote.TotalGrams;
             total_potent_gram = quote.PotentGrams;
             total_mixture_gram = quote.MixtureGrams;
@@ -69,6 +72,9 @@
             strain_pack_charge = quote.PotentPrice;
             mixture_pack_charge = quote.MixturePrice;
             labor_pack_charge = quote.LaborCharge;
+            paper_option_label = string.IsNullOrWhiteSpace(quote.Paper.nick)
+                ? quote.Paper.title?.Trim() ?? ""
+                : quote.Paper.nick.Trim();
             strain_option_title = quote.Strain.title ?? "";
             mixture_option_title = quote.Mixture.title ?? "";
             mixture_option_cat_title = quote.Mixture.cat_title ?? "";
@@ -81,6 +87,33 @@
 }
 
 <style>
+    .abuBuilderQuote .abuBuilderQuotePriceGroup { flex: 1; min-width: 0; }
+    .abuBuilderQuote .abuBuilderQuotePriceLine {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 8px;
+    }
+    .abuBuilderQuote .abuBuilderQuoteBadges {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+        gap: 5px;
+    }
+    .abuBuilderQuote .abuBuilderQuoteBadge {
+        display: inline-block;
+        padding: 4px 9px;
+        border: 1px solid #c9dfd2;
+        border-radius: 999px;
+        background: #dfeee5;
+        font-size: .875rem;
+        line-height: 1.25;
+        color: var(--abu-brand, #104638);
+        font-weight: 700;
+        white-space: nowrap;
+    }
+
     .abuBuilderQuote .abuBuilderQuoteWeight {
         margin-block-end: 6px;
         color: var(--abu-brand, #104638);
@@ -93,7 +126,7 @@
         justify-content: space-between;
         align-items: baseline;
         gap: 8px;
-        margin-block-start: 4px;
+        margin-block-start: 8px;
     }
 
     .abuBuilderQuote .abuBuilderQuoteIngredient { align-items: center; }
@@ -135,7 +168,7 @@
     }
 
     .abuBuilderQuote .abuBuilderQuoteLine > bdi { font-size: 1.0625rem; }
-    .abuBuilderQuote .abuBuilderQuotePerPiece { font-weight: 700; }
+    .abuBuilderQuote .abuBuilderQuotePerPiece { font-size: 1.125rem; }
     .abuBuilderQuote .abuBuilderQuoteRounding {
         padding-block-start: 5px;
         border-block-start: 1px solid var(--abu-border, #dce7df);
@@ -150,8 +183,17 @@
     else
     {
         <div class="abuBuilderQuoteTop">
-            <div>
-                <strong class="abuBuilderQuotePrice" id="CartPriceLabel" data-quote-currency-prefix="₪">@Amount(sale_price, "#,0.##")</strong>
+            <div class="abuBuilderQuotePriceGroup">
+                <div class="abuBuilderQuotePriceLine">
+                    <strong class="abuBuilderQuotePrice" id="CartPriceLabel" data-quote-currency-prefix="₪">@Amount(sale_price, "#,0.##")</strong>
+                    <div class="abuBuilderQuoteBadges">
+                        @if (!string.IsNullOrWhiteSpace(paper_option_label))
+                        {
+                            <bdi class="abuBuilderQuoteBadge">@paper_option_label</bdi>
+                        }
+                        <span class="abuBuilderQuoteBadge"><bdi id="BuilderQuotePieceCount" data-pieces-per-package="@pieces_per_package.ToString(invariant)">@pieces_per_package.ToString("N0", culture)</bdi> פייסלים</span>
+                    </div>
+                </div>
                 <div class="abuBuilderMeta"><bdi class="abuBuilderQuoteUnitPrice abuBuilderQuotePerPiece">@Amount(unit_sale_price)</bdi> לפייסל</div>
             </div>
             <div class="abuBuilderStepper">
@@ -168,13 +210,15 @@
         <input type="hidden" name="total_mixture_gram" id="total_mixture_gram" value="@total_mixture_gram.ToString(invariant)" />
 
         <div class="abuBuilderMeta abuBuilderQuoteDetails">
-            <div class="abuBuilderQuoteWeight"><span id="total_gram_display_element">@total_gram.ToString("0.##", culture)</span> גרם קססה סה״כ</div>
+            <div class="abuBuilderQuoteWeight">
+                <span><span id="total_gram_display_element">@total_gram.ToString("0.##", culture)</span> גרם קססה סה״כ</span>
+            </div>
             <div class="abuBuilderQuoteLine abuBuilderQuoteIngredient">
                 <div class="abuBuilderQuoteIngredientInfo">
                     <img class="abuBuilderQuoteIngredientImage" src="@Url.Content("~/pImgView")?strain_id=@strain" alt="" loading="lazy" data-placeholder="@placeholder" onerror="this.onerror=null; this.src=this.dataset.placeholder;" />
                     <div class="abuBuilderQuoteIngredientText">
                         <bdi class="abuBuilderQuoteIngredientName">@strain_option_title</bdi>
-                        <span class="abuBuilderQuoteFormula"><bdi id="total_potent_gram_display_element">@total_potent_gram.ToString("0.##", culture)</bdi> גרם לפי <bdi>@Amount(strain_charge)</bdi></span>
+                        <span class="abuBuilderQuoteFormula"><bdi id="total_potent_gram_display_element">@total_potent_gram.ToString("0.##", culture)</bdi> גרם במחיר <bdi>@Amount(strain_charge, "#,0.##")</bdi> לגרם</span>
                     </div>
                 </div>
                 <bdi>@Amount(strain_pack_charge)</bdi>
@@ -186,7 +230,7 @@
                         <img class="abuBuilderQuoteIngredientImage" src="@Url.Content("~/MixOptImgView")?id=@mixture" alt="" loading="lazy" data-placeholder="@placeholder" onerror="this.onerror=null; this.src=this.dataset.placeholder;" />
                         <div class="abuBuilderQuoteIngredientText">
                             <bdi class="abuBuilderQuoteIngredientName">@mixture_option_cat_title @mixture_option_title</bdi>
-                            <span class="abuBuilderQuoteFormula"><bdi id="total_mixture_gram_display_element">@total_mixture_gram.ToString("0.##", culture)</bdi> גרם לפי <bdi>@Amount(mixture_charge)</bdi></span>
+                            <span class="abuBuilderQuoteFormula"><bdi id="total_mixture_gram_display_element">@total_mixture_gram.ToString("0.##", culture)</bdi> גרם במחיר <bdi>@Amount(mixture_charge, "#,0.##")</bdi> לגרם</span>
                         </div>
                     </div>
                     <bdi>@Amount(mixture_pack_charge)</bdi>
@@ -197,7 +241,7 @@
                 <span id="total_mixture_gram_display_element" hidden></span>
             }
             <div class="abuBuilderQuoteLine">
-                <span>עבודה לפי כמות</span>
+                <span>עלות העבודה והשירות</span>
                 <bdi>@Amount(labor_pack_charge)</bdi>
             </div>
             <div class="abuBuilderQuoteLine abuBuilderQuoteRounding">

@@ -7,7 +7,7 @@
     Layout = null;
     var cart = WebSecurity.CurrentUserId > 0 ? AbuCartCache.Get() : new AbuCartCache.Summary(0, 0);
     var catalogCartUrl = Url.Page("/CatalogCart");
-    var culture = new System.Globalization.CultureInfo("he-IL");
+    var hebrewCulture = System.Globalization.CultureInfo.GetCultureInfo("he-IL");
 
     OrderOptionsSnapshot? orderOptions = null;
 
@@ -65,29 +65,56 @@
     }
 }
 
+<style>
+    .abuCatalogIntro {
+        --abu-catalog-intro-gap: 26px;
+        margin-block-end: var(--abu-catalog-intro-gap);
+        text-align: center;
+    }
+    .abuCatalogIntro .abuCatalogLogo { margin-block-end: var(--abu-catalog-intro-gap); }
+    .abuCatalogIntro .abuCatalogLogo img { height: clamp(136px, 40vw, 160px); margin: 0; }
+    .abuCatalogIntro h1 {
+        margin: 0;
+        color: var(--abu-brand, #104638);
+        font-size: 1.625rem;
+        line-height: 1.2;
+    }
+    .abuCatalogIntro p {
+        margin: 5px 0 0;
+        color: var(--abu-muted, #53665d);
+        font-size: 1rem;
+    }
+    .abuCatalogCustomCard .abuCatalogDetails { align-self: stretch; }
+    .abuCatalogCustomCard .abuCatalogActions { margin-block-start: auto; }
+</style>
+
 <section class="abuCatalog" data-order-view="catalog" data-catalog-cart-url="@catalogCartUrl" data-cart-count="@cart.ItemCount" data-cart-total="@cart.OrderTotal.ToString(System.Globalization.CultureInfo.InvariantCulture)">
     <div class="abuCatalogInner">
-        <div class="abuCatalogLogo">
-            <img src="@Url.Content("~/images/smallLogo.png")" alt="אבו פייסל" />
-        </div>
+        <header class="abuCatalogIntro" dir="rtl">
+            <div class="abuCatalogLogo">
+                <img src="@Url.Content("~/images/smallLogo.png")" alt="אבו פייסל" />
+            </div>
+            <h1>הזמנה חדשה</h1>
+            <p>תפריט</p>
+        </header>
         @{
             var customOrderUrl = Url.Page("/CustomOrder");
             var catalog = ProductCatalogCache.Current;
             var catalogGroups = new[]
             {
-                    (Title: "חבילות", Kind: "bundle", Items: catalog.Bundles),
-                    (Title: "מוצרים", Kind: "product", Items: catalog.Products)
+                    (Title: "מוצרים", Kind: "product", Items: catalog.Products),
+                    (Title: "הצעות מיוחדות", Kind: "bundle", Items: catalog.Bundles)
                 };
         }
 
         <section dir="rtl" class="abuCatalogGroup">
-            <h2 class="abuCatalogHeading">צרו את אבו פייסל שלכם</h2>
-            <article dir="rtl" class="abuCatalogCard abuCatalogBarCard">
-                <img src="@Url.Content("~/images/nopic.jpg")" alt="" class="abuCatalogPhoto" />
+            <h2 class="abuCatalogHeading">אבו פייסל בהרכבה אישית</h2>
+            <article dir="rtl" class="abuCatalogCard abuCatalogBarCard abuCatalogCustomCard">
+                <img src="@Url.Content("~/images/customproduct.jpeg")" alt="" class="abuCatalogPhoto" />
                 <div class="abuCatalogDetails">
-                    <div>אנחנו מכינים לכם אותו בהתאמה אישית</div>
+                    <div>נגלגל אבו פייסלים במיוחד בשבילך</div>
                     <div class="abuCatalogActions">
-                        <button type="button" onclick="sbload('SubMenu','@customOrderUrl');" class="abuCatalogPrice" style="margin-inline-start:auto;">להתאמה אישית</button>
+                        <button type="button" onclick="sbload('SubMenu','@customOrderUrl');" class="abuCatalogPrice" style="margin-inline-start:auto;">מתחילים כאן <bdi dir="ltr">←</bdi></button>
                     </div>
                 </div>
             </article>
@@ -111,7 +138,7 @@
                         cart.CatalogQuantities.TryGetValue(cartKey, out long inCart);
                         string title = entry.TryGetProperty("title", out var titleValue) ? titleValue.GetString() ?? "" : "";
                         string description = entry.TryGetProperty("description", out var descriptionValue) ? descriptionValue.GetString() ?? "" : "";
-                        string priceText = entry.TryGetProperty("price", out var priceValue) && priceValue.TryGetDecimal(out var price) ? price.ToString("C", culture) : "";
+                        string priceText = entry.TryGetProperty("price", out var priceValue) && priceValue.TryGetDecimal(out var price) ? "\u2066₪ " + price.ToString("N2", hebrewCulture) + "\u2069" : "";
 
                         var infoPage = group.Kind == "bundle" ? "/BundleInfo" : "/ProductInfo";
                         var infoUrl = Url.Page(infoPage, new { id = catalogId });

@@ -101,6 +101,14 @@ function AjaxActions(field, value, loader_element, param1, param2, param3, param
         ? document.getElementById(param1)?.closest('[data-order-view="review"]')
         : null;
 
+    const customBuilder = field === "AddToCart"
+        ? document.getElementById(param1)?.closest('[data-order-view="custom"]')
+        : null;
+    if (customBuilder) {
+        if (customBuilder.dataset.addingToCart || customBuilder.dataset.addedToCart) return;
+        customBuilder.dataset.addingToCart = "true";
+        UpdateSiteBottomBar(controller.getActiveSlidebar());
+    }
     if (document.getElementById(loader_element)) {
         showElement(loader_element);
     }
@@ -131,6 +139,15 @@ function AjaxActions(field, value, loader_element, param1, param2, param3, param
 
     var xmlhttp = new XMLHttpRequest();
     xmlhttp.onreadystatechange = function () {
+        if (this.readyState === 4 && customBuilder) {
+            delete customBuilder.dataset.addingToCart;
+            if (this.status !== 200) {
+                if (document.getElementById(loader_element)) hideElement(loader_element);
+                UpdateSiteBottomBar(controller.getActiveSlidebar());
+                Notify("לא התקבל אישור על ההוספה. אפשר לבדוק את הסל לפני ניסיון נוסף.", 3);
+                return;
+            }
+        }
         if (this.readyState === 4 && this.status !== 200 && storefrontReview) {
             hideElement(loader_element);
             delete storefrontReview.dataset.submitting;
@@ -207,10 +224,28 @@ function AjaxActions(field, value, loader_element, param1, param2, param3, param
                     break;
 
                 case "AddToCart":
+                    if (customBuilder) {
+                        const error = customBuilder.querySelector("#AddToCartErr");
+                        if (theRes.startsWith("!$!")) {
+                            error.innerHTML = theRes.slice(3);
+                            error.style.display = "block";
+                        } else {
+                            error.style.display = "none";
+                            customBuilder.dataset.addedToCart = "true";
+                            delete customBuilder.dataset.cartCount;
+                            delete customBuilder.dataset.cartTotal;
+                            RefreshBuilderCart(customBuilder);
+                            BarNotify("אבו פייסל בהרכבה אישית התווסף להזמנה", 1);
+                        }
+                        UpdateSiteBottomBar(controller.getActiveSlidebar());
+                        break;
+                    }
+                    // Legacy AddToCart shares the existing navigation with ClearCart.
                 case "ClearCart":
                     if (!theRes.startsWith("!$!")) {
 
                         PageLoad("ORDERS");
+                        if (field === "ClearCart") BarNotify("ההזמנה אופסה", 1);
 
                     }
                     else {
@@ -221,17 +256,28 @@ function AjaxActions(field, value, loader_element, param1, param2, param3, param
 
                     break;
 
-                case "CartAction":
-                    if (theRes.startsWith("!!!")) {
-                        PageLoad("ORDERS");
+                case "CartAction": {
+                    const result = theRes.trim();
+                    if (result.startsWith("!$!")) {
+                        BarNotify("לא ניתן לעדכן את הסל", 3);
+                        break;
                     }
-                    else {
+
+                    if (result.startsWith("!!!")) {
+                        PageLoad("ORDERS");
+                    } else {
                         AjaxUpdate('CheckoutItems', 'CheckoutItemsDiv', 'MainLoader', 'CalcItemCostForm');
                     }
 
-                
-
+                    if (result === "" || result === "!!!") {
+                        if (value === "REMOVE") {
+                            BarNotify("הפריט הוסר מההזמנה", 1);
+                        } else if (value === "ADDONE" || value === "SUBONE") {
+                            BarNotify("כמות הפריט עודכנה", 1);
+                        }
+                    }
                     break;
+                }
 
                 case "ReviewOrder":
                     if (theRes.startsWith("!$!")) {
@@ -811,6 +857,11 @@ function CartChangeQuan(theAction) {
             maximumFractionDigits: 2
         });
         formattedPrice = "\u2066" + quoteCurrencyPrefix + " " + amount + "\u2069";
+        const pieceCount = UnitPricedisplayElement.parentElement.querySelector("[data-pieces-per-package]");
+        if (pieceCount) {
+            const totalPieces = curQuan * Number(pieceCount.dataset.piecesPerPackage);
+            pieceCount.textContent = totalPieces.toLocaleString("he-IL");
+        }
     }
 
     displayElement.innerHTML = InputElement.value;

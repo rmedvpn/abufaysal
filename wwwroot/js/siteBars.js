@@ -103,7 +103,15 @@ function UpdateSiteTopBar(sidebar) {
     }
 }
 
-const CatalogBarCurrency = new Intl.NumberFormat("he-IL", { style: "currency", currency: "ILS" });
+const AbuMoneyNumberFormat = new Intl.NumberFormat("he-IL", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+});
+
+function FormatAbuMoney(amount) {
+    // Keep the shekel sign on the left inside RTL containers.
+    return "\u2066₪ " + AbuMoneyNumberFormat.format(amount) + "\u2069";
+}
 const VisitedCatalogBars = new WeakSet();
 const CatalogSummaryRevisions = new WeakMap();
 let activeCatalogBar = null;
@@ -139,6 +147,52 @@ let cartItemsObserver = null;
 const BuilderQuoteRequests = new WeakMap();
 const BuilderFields = ["quan", "strain", "paper", "MixturePotency", "mixture"];
 
+async function RefreshBuilderCart(builder) {
+    const request = new AbortController();
+    BuilderCartRequests.get(builder)?.abort();
+    BuilderCartRequests.set(builder, request);
+    try {
+        const homeUrl = document.getElementById("SiteTopBar").dataset.homeUrl;
+        const url = new URL("CatalogCart", new URL(homeUrl, location.href));
+        const response = await fetch(url, {
+            cache: "no-store",
+            signal: request.signal,
+            headers: { Accept: "application/json" }
+        });
+        if (!response.ok || request.signal.aborted || !builder.isConnected) return;
+        const count = response.headers.get("X-Abu-Cart-Count");
+        const total = response.headers.get("X-Abu-Cart-Total");
+        if (count === null || total === null || !Number.isFinite(Number(count)) || !Number.isFinite(Number(total))) return;
+        builder.dataset.cartCount = count;
+        builder.dataset.cartTotal = total;
+        builder.querySelector("#cartItemsCnt").value = count;
+        if (activeCustomBuilder === builder) UpdateSiteBottomBar(controller.getActiveSlidebar());
+    } catch {
+        // The cart button still opens the current cart when the summary is unavailable.
+    }
+}
+
+const BuilderCartRequests = new WeakMap();
+
+function StartNewBuilderProduct(builder) {
+    const form = builder.querySelector("#CalcItemCostForm");
+    UpdateBuilderMixture(builder, form, false);
+    for (const key of BuilderFields) form.elements.namedItem(key).value = "";
+    form.elements.namedItem("paper_color").value = "";
+    form.elements.namedItem("paperColor").value = "0";
+    for (const option of builder.querySelectorAll("[data-builder-key]")) {
+        option.classList.remove("is-selected");
+        option.style.removeProperty("background-color");
+        option.querySelector(".SelectedPropTitle").replaceChildren();
+        option.querySelector(".abuBuilderOptionGraphic").replaceChildren();
+    }
+    delete builder.dataset.addedToCart;
+    RequestBuilderQuote(builder);
+    const firstOption = builder.querySelector("[data-builder-key]");
+    firstOption?.focus();
+    firstOption?.scrollIntoView({ block: "center" });
+}
+
 function UpdateSiteBottomBar(sidebar) {
     const content = document.getElementById(sidebar ? sidebar + "Content" : "MainBodyContent");
     const cart = content?.querySelector('[data-order-view="cart"]') || null;
@@ -166,6 +220,7 @@ function UpdateSiteBottomBar(sidebar) {
         builderPriceObserver?.disconnect();
         activeCustomBuilder = builder;
         if (builder) {
+            if (builder.dataset.addedToCart) RefreshBuilderCart(builder);
             builderPriceObserver = new MutationObserver(function () {
                 if (activeCustomBuilder === builder) UpdateSiteBottomBar(controller.getActiveSlidebar());
             });
@@ -202,16 +257,33 @@ function UpdateSiteBottomBar(sidebar) {
     checkoutAmount.hidden = !catalogHasItems;
     summary.hidden = !catalogHasItems;
     if (catalogHasItems) {
-        checkoutTotal.textContent = CatalogBarCurrency.format(Number(catalog.dataset.cartTotal));
+        checkoutTotal.textContent = FormatAbuMoney(Number(catalog.dataset.cartTotal));
         summary.textContent = count === 1 ? "פריט אחד בהזמנה" : count + " פריטים בהזמנה";
     }
 
     action.onclick = catalog ? () => PageLoad("CART") : config.action;
 
+    const newBuilder = document.getElementById("SiteBottomBarNewBuilder");
+    const builderAdded = builder?.dataset.addedToCart === "true";
+    newBuilder.hidden = !builderAdded;
+    newBuilder.onclick = builderAdded ? () => StartNewBuilderProduct(builder) : null;
     const stepper = document.getElementById("SiteBottomBarBuilderQuantity");
     let showBuilderQuantity = false;
     stepper.onclick = null;
-    if (builder) {
+    if (builderAdded) {
+        const builderCartCount = Number(builder.dataset.cartCount);
+        const builderCartTotal = Number(builder.dataset.cartTotal);
+        const hasSummary = builderCartCount > 0 && Number.isFinite(builderCartTotal);
+        label.textContent = "לסל ולתשלום";
+        summary.hidden = !hasSummary;
+        checkoutAmount.hidden = !hasSummary;
+        if (hasSummary) {
+            summary.textContent = builderCartCount === 1 ? "פריט אחד בהזמנה" : builderCartCount + " פריטים בהזמנה";
+            checkoutTotal.textContent = FormatAbuMoney(builderCartTotal);
+        }
+        action.classList.toggle("siteBottomBarCatalogCheckout", hasSummary);
+        action.onclick = () => PageLoad("CART");
+    } else if (builder) {
         const price = builder.querySelector("#CartPriceLabel");
         const loading = builder.dataset.quoteState === "loading";
         const failed = builder.dataset.quoteState === "error";
@@ -230,12 +302,12 @@ function UpdateSiteBottomBar(sidebar) {
                 showBuilderQuantity = true;
                 stepper.onclick = event => {
                     const button = event.target.closest("[data-builder-quantity]");
-                    if (!button || button.disabled) return;
+                    if (!button || button.disabled || builder.dataset.addingToCart) return;
                     CartChangeQuan(button.dataset.builderQuantity);
                 };
             }
         }
-        action.disabled = !ready && !failed;
+        action.disabled = Boolean(builder.dataset.addingToCart) || (!ready && !failed);
         action.onclick = ready
             ? () => AjaxActions("AddToCart", "", "MainLoader", "CalcItemCostForm")
             : failed ? () => RequestBuilderQuote(builder) : null;
@@ -250,7 +322,7 @@ function UpdateSiteBottomBar(sidebar) {
         shipping.textContent = details?.cartShippingLabel || "";
         shipping.hidden = !shipping.textContent;
         checkoutAmount.hidden = grandTotal == null || !Number.isFinite(Number(grandTotal));
-        checkoutTotal.textContent = checkoutAmount.hidden ? "" : CatalogBarCurrency.format(Number(grandTotal));
+        checkoutTotal.textContent = checkoutAmount.hidden ? "" : FormatAbuMoney(Number(grandTotal));
     }
     const canReset = Boolean(cart && hasCartItems);
     reset.hidden = !canReset;
@@ -431,22 +503,28 @@ function MountProductReviewsToggle(view) {
 
     const title = document.getElementById("CatalogBundlePanelTitle");
     const productTitle = title.textContent;
-    const titleText = document.createTextNode(productTitle);
     const strainName = template.dataset.strainName?.trim();
     const reviewsTitle = strainName ? "חוות דעת על " + strainName : "חוות דעת";
     const panel = document.getElementById("CatalogBundlePanel");
     const content = document.getElementById("CatalogBundleContent");
     const button = document.createElement("button");
-    const reviews = template.content.firstElementChild.cloneNode(true);
+    const reviewContent = template.content.firstElementChild;
+    if (!reviewContent) return;
+    const reviews = reviewContent.cloneNode(true);
+    const returnButton = document.createElement("button");
+    returnButton.type = "button";
+    returnButton.className = "abuInlineReviewsButton abuInlineReviewsReturn";
+    returnButton.dataset.closeProductReviews = "";
+    returnButton.textContent = "חזרה לפרטים";
     reviews.id = "AbuProductReviews";
     button.type = "button";
-    button.className = "abuProductReviewsToggle";
+    button.className = "abuInlineReviewsButton";
     const badge = document.createElement("span");
-    badge.className = "abuProductRatingBadge";
+    badge.className = "abuInlineReviewScore";
     badge.setAttribute("aria-hidden", "true");
 
     const star = document.createElement("span");
-    star.className = "abuProductRatingStar";
+    star.className = "abuInlineReviewStar";
     star.textContent = "★";
 
     const score = document.createElement("bdi");
@@ -457,6 +535,28 @@ function MountProductReviewsToggle(view) {
     button.setAttribute("aria-label", "חוות דעת על הזן, דירוג " + rating);
     button.setAttribute("aria-controls", reviews.id);
     button.setAttribute("aria-expanded", "false");
+
+    const strainButton = view.querySelector(".abuProductStrainSpec [data-strain-info-url]");
+    if (strainButton) {
+        const actions = document.createElement("span");
+        actions.className = "abuInlineReviewActions";
+        strainButton.before(actions);
+        actions.append(strainButton, button);
+    } else {
+        const card = view.querySelector(".abuProductStrainSpec, .abuBuilderStrainHeading, .abuStrainProfile, .abuBuilderStrainDetails, .abuInfoCard, .abuInfo") || view;
+        const actions = document.createElement("div");
+        actions.className = "abuInlineReviewActions";
+        actions.appendChild(button);
+        const categoryHeading = card.matches(".abuStrainProfile") ? card.querySelector("h1") : null;
+        if (categoryHeading) {
+            const headingRow = document.createElement("div");
+            headingRow.className = "abuInlineReviewHeading";
+            categoryHeading.before(headingRow);
+            headingRow.append(categoryHeading, actions);
+        } else {
+            card.appendChild(actions);
+        }
+    }
 
     const original = [...view.children].filter(element => element.tagName !== "STYLE");
     const footer = [...content.children].filter(element => element !== view);
@@ -470,37 +570,39 @@ function MountProductReviewsToggle(view) {
         await panel.animate(frames, { duration: 150, easing: "ease-in-out" }).finished.catch(() => { });
     }
 
-    button.onclick = async () => {
+    button.onclick = returnButton.onclick = async () => {
         if (switching) return;
         switching = true;
         await animate([{ transform: "translateY(0)" }, { transform: "translateY(110%)" }]);
         if (!button.isConnected || !view.isConnected) return;
 
         open = !open;
-        titleText.nodeValue = open ? reviewsTitle : productTitle;
+        title.textContent = open ? reviewsTitle : productTitle;
         button.setAttribute("aria-expanded", String(open));
         if (open) {
             scrollTop = view.scrollTop;
             for (const [element] of displays) element.style.display = "none";
-            view.appendChild(reviews);
+            view.append(reviews, returnButton);
             view.scrollTop = 0;
+            document.getElementById("CatalogBundleClose").focus({ preventScroll: true });
         } else {
             reviews.remove();
+            returnButton.remove();
             for (const [element, display] of displays) element.style.display = display;
             view.scrollTop = scrollTop;
+            button.focus({ preventScroll: true });
         }
 
         await animate([{ transform: "translateY(110%)" }, { transform: "translateY(0)" }]);
         switching = false;
     };
-    title.replaceChildren(titleText, button);
 }
 
 function CloseProductReviews() {
-    const badge = document.querySelector('#CatalogBundlePanel:not([hidden]) .abuProductReviewsToggle[aria-expanded="true"]');
-    if (!badge) return false;
+    const returnButton = document.querySelector('#CatalogBundlePanel:not([hidden]) [data-close-product-reviews]');
+    if (!returnButton) return false;
 
-    badge.click();
+    returnButton.click();
     return true;
 }
 
@@ -556,8 +658,8 @@ async function OpenStrainDetails(picker, view, button, footer, selectStrain) {
                 throw new Error("Strain details were missing.");
             }
             back.disabled = false;
-            MountProductReviewsToggle(details);
         }
+        MountProductReviewsToggle(details);
     } catch {
         if (!request.signal.aborted) details.textContent = "לא ניתן לטעון את פרטי הזן.";
     }
@@ -694,10 +796,29 @@ async function SubmitCatalogBarItem(form) {
     }
 }
 
+function UpdateBuilderMixture(builder, form, isPure) {
+    const button = builder.querySelector('[data-builder-key="mixture"]');
+    if (button.disabled === isPure) return;
+
+    const mixture = form.elements.namedItem("mixture");
+    if (isPure) {
+        // Pricing still requires an active mixture ID even when its weight is zero.
+        mixture.dataset.previousSelection = mixture.value;
+        mixture.value = mixture.value || builder.dataset.fallbackMixtureId || "";
+    } else {
+        mixture.value = mixture.dataset.previousSelection || "";
+        delete mixture.dataset.previousSelection;
+    }
+
+    button.disabled = isPure;
+    button.querySelector(".abuBuilderNoMixture").hidden = !isPure;
+}
+
 function OpenBuilderPicker(trigger) {
     const builder = trigger.closest('[data-order-view="custom"]');
     const key = trigger.dataset.builderKey;
-    if (!builder || !BuilderFields.includes(key)) return;
+    if (!builder || trigger.disabled || builder.dataset.addingToCart ||
+        builder.dataset.addedToCart || !BuilderFields.includes(key)) return;
 
     const template = builder.querySelector('[data-builder-options="' + key + '"]');
     if (!template) return;
@@ -717,21 +838,7 @@ function OpenBuilderPicker(trigger) {
         const state = key === "strain" ? "aria-current" : "aria-pressed";
         button.setAttribute(state, String(button.dataset.optionId === selected));
     }
-    const color = body.querySelector("[data-paper-color]");
-    if (color) {
-        const colorLabel = color.closest("label");
-        const savedColor = form.elements.namedItem("paperColor").value;
-        color.value = savedColor;
-        if (color.selectedIndex < 0) color.value = "0";
-        if (!selected) colorLabel.remove();
-
-        color.onchange = () => {
-            if (catalogBundlePicker !== picker) return;
-            colorLabel.remove();
-            const size = body.querySelector('[data-option-id][aria-pressed="true"]') || body.querySelector("[data-option-id]");
-            size?.focus({ preventScroll: true });
-        };
-    }
+    const paperColors = body.querySelector("template[data-paper-colors]");
     if (!body.querySelector("[data-option-id]")) {
         const empty = document.createElement("p");
         empty.textContent = "אין אפשרויות זמינות";
@@ -746,7 +853,7 @@ function OpenBuilderPicker(trigger) {
         let subtitleText = choice.dataset.optionSubtitle?.trim();
         if (colorOption) {
             const colorTitle = colorOption.dataset.colorTitle || "";
-            form.elements.namedItem("paperColor").value = colorOption.value;
+            form.elements.namedItem("paperColor").value = colorOption.dataset.colorValue;
             form.elements.namedItem("paper_color").value = colorTitle;
             subtitleText = colorTitle || colorOption.textContent.trim();
         }
@@ -773,6 +880,10 @@ function OpenBuilderPicker(trigger) {
             graphic.textContent = choice.dataset.optionGraphic ?? "";
         }
         trigger.classList.add("is-selected");
+        if (key === "MixturePotency") {
+            trigger.style.backgroundColor = choice.style.backgroundColor;
+            UpdateBuilderMixture(builder, form, choice.dataset.isPure === "true");
+        }
         CloseCatalogBundle();
         RequestBuilderQuote(builder);
     }
@@ -783,19 +894,13 @@ function OpenBuilderPicker(trigger) {
 
         if (key === "strain") {
             OpenStrainDetails(picker, body, choice, null, () => selectChoice(choice));
-        } else if (color) {
-            const choices = document.createDocumentFragment();
-            for (const option of color.options) {
-                const button = document.createElement("button");
-                button.type = "button";
-                button.className = "catalogBundleChoice abuBuilderChoice";
-                button.textContent = option.textContent;
-                button.onclick = () => selectChoice(choice, option);
-                choices.appendChild(button);
-            }
+        } else if (paperColors) {
             document.getElementById("CatalogBundlePanelTitle").textContent = "נא לבחור את צבע הנייר";
-            body.onclick = null;
-            body.replaceChildren(choices);
+            body.replaceChildren(paperColors.content.cloneNode(true));
+            body.onclick = colorEvent => {
+                const colorOption = colorEvent.target.closest("[data-color-value]");
+                if (colorOption) selectChoice(choice, colorOption);
+            };
             body.scrollTop = 0;
             body.firstElementChild?.focus({ preventScroll: true });
         } else {

@@ -181,70 +181,60 @@
                                             string paperTitle = $"{paper?.title} {paperColor?.title}".Trim();
                                             string mixtureTitle = $"{mixture?.cat_title} {mixture?.title}".Trim();
                                             string description = ReadCatalogText(product, "description");
-                                            <li style="display:block; min-width:0; padding:10px;">
+                                            bool isPreconfigured = product.ValueKind == JsonValueKind.Object &&
+                                                product.TryGetProperty("is_preconfigured", out var preset) &&
+                                                preset.ValueKind == JsonValueKind.True;
+                                            bool showMixture = ratio is < 1m && !string.IsNullOrWhiteSpace(mixtureTitle);
+                                            bool hasSpecs = !string.IsNullOrWhiteSpace(paperTitle) || !string.IsNullOrWhiteSpace(potency?.title) ||
+                                                (isPreconfigured ? !string.IsNullOrWhiteSpace(strain?.title) || showMixture : grams > 0);
+                                            <li class="abuCartBundleProduct">
                                                 <div class="abuCartCardHeader">
                                                     <img class="abuCartThumbnail" src="@productImage" alt="" width="48" height="48" loading="lazy" />
                                                     <div class="CartRowTitle">@productTitle</div>
                                                 </div>
 
-                                                @if (!string.IsNullOrWhiteSpace(paperTitle))
+                                                @if (hasSpecs)
                                                 {
-                                                    <div class="CartInfoItem">
-                                                        נייר<div class="CartPrice">@paperTitle</div>
-                                                    </div>
-                                                }
-                                                @if (!string.IsNullOrWhiteSpace(potency?.title))
-                                                {
-                                                    <div class="CartInfoItem">
-                                                        מינון<div class="CartPrice">@potency?.title</div>
-                                                    </div>
-                                                }
-                                                @{
-                                                    bool isPreconfigured = product.ValueKind == JsonValueKind.Object &&
-                                                        product.TryGetProperty("is_preconfigured", out var preset) &&
-                                                        preset.ValueKind == JsonValueKind.True;
-                                                }
-
-                                                @if (isPreconfigured)
-                                                {
-                                                    @if (!string.IsNullOrWhiteSpace(strain?.title))
-                                                    {
-                                                        <div class="CartInfoItem">
-                                                            זן<div class="CartPrice">@(strain?.title)</div>
-                                                        </div>
-                                                    }
-
-                                                    @if (ratio is < 1m && !string.IsNullOrWhiteSpace(mixtureTitle))
-                                                    {
-                                                        <div class="CartInfoItem">
-                                                            פארש<div class="CartPrice">@mixtureTitle</div>
-                                                        </div>
-                                                    }
-                                                }
-                                                else if (grams > 0)
-                                                {
-                                                    <div class="CartInfoItem">
-                                                        <div class="B" style="color:var(--green);">מפרט טכני</div>
-                                                        <div class="CartGrams">@grams.ToString("0.##", culture) גרם קססה סה"כ</div>
-
-                                                        @if (ratio is decimal potencyRatio)
+                                                    <div class="abuCartCustomSpecs" dir="rtl">
+                                                        @if (!string.IsNullOrWhiteSpace(paperTitle))
                                                         {
-                                                            decimal strainGrams = grams * potencyRatio;
-                                                            decimal mixtureGrams = grams - strainGrams;
-
+                                                            <div class="abuCartSpecRow abuCartSpecOption"><strong>נייר</strong><span>@paperTitle</span></div>
+                                                        }
+                                                        @if (!string.IsNullOrWhiteSpace(potency?.title))
+                                                        {
+                                                            <div class="abuCartSpecRow abuCartSpecOption"><strong>מינון</strong><span>@potency?.title</span></div>
+                                                        }
+                                                        @if (isPreconfigured)
+                                                        {
                                                             @if (!string.IsNullOrWhiteSpace(strain?.title))
                                                             {
-                                                                <div class="CartGrams">@strainGrams.ToString("0.##", culture) גרם @(strain?.title)</div>
+                                                                <div class="abuCartSpecRow abuCartSpecOption"><strong>זן</strong><span><bdi>@(strain?.title)</bdi></span></div>
                                                             }
-
-                                                            @if (mixtureGrams > 0 && !string.IsNullOrWhiteSpace(mixtureTitle))
+                                                            @if (showMixture)
                                                             {
-                                                                <div class="CartGrams">@mixtureGrams.ToString("0.##", culture) גרם @mixtureTitle</div>
+                                                                <div class="abuCartSpecRow abuCartSpecOption"><strong>פארש</strong><span>@mixtureTitle</span></div>
+                                                            }
+                                                        }
+                                                        else if (grams > 0)
+                                                        {
+                                                            <div class="abuCartSpecWeight">@grams.ToString("0.##", culture) גרם קססה סה"כ</div>
+                                                            @if (ratio is decimal potencyRatio)
+                                                            {
+                                                                decimal strainGrams = grams * potencyRatio;
+                                                                decimal mixtureGrams = grams - strainGrams;
+                                                                @if (!string.IsNullOrWhiteSpace(strain?.title))
+                                                                {
+                                                                    <div class="abuCartSpecRow"><span>@strainGrams.ToString("0.##", culture) גרם <bdi>@(strain?.title)</bdi></span></div>
+                                                                }
+                                                                @if (mixtureGrams > 0 && !string.IsNullOrWhiteSpace(mixtureTitle))
+                                                                {
+                                                                    <div class="abuCartSpecRow"><span>@mixtureGrams.ToString("0.##", culture) גרם @mixtureTitle</span></div>
+                                                                }
                                                             }
                                                         }
                                                     </div>
                                                 }
-                                                else if (!string.IsNullOrWhiteSpace(description))
+                                                @if (!isPreconfigured && grams <= 0 && !string.IsNullOrWhiteSpace(description))
                                                 {
                                                     <div class="abuCartItemDescription">@description</div>
                                                 }
@@ -260,28 +250,29 @@
                                         catalogProduct.TryGetProperty("is_preconfigured", out var preset) &&
                                         preset.ValueKind == JsonValueKind.True;
 
-                                    @if (!isCustomCartItem)
-                                    {
-                                        <div class="CartInfoItem">
-                                            נייר<div class="CartPrice">@item.paper_title @paper_color_title</div>
-                                        </div>
-                                        <div class="CartInfoItem">
-                                            מינון<div class="CartPrice">@item.potency_title</div>
-                                        </div>
-                                    }
-
                                     @if (isPreconfigured)
                                     {
-                                        <div class="CartInfoItem">
-                                            זן<div class="CartPrice">@item.strain_title</div>
-                                        </div>
-
-                                        @if (total_mixture_gram > 0)
-                                        {
-                                            <div class="CartInfoItem">
-                                                פארש<div class="CartPrice">@mixture_cat_title @item.mixture_title</div>
+                                        <div class="abuCartCustomSpecs" dir="rtl">
+                                            <div class="abuCartSpecRow abuCartSpecOption">
+                                                <strong>נייר</strong>
+                                                <span>@item.paper_title @paper_color_title</span>
                                             </div>
-                                        }
+                                            <div class="abuCartSpecRow abuCartSpecOption">
+                                                <strong>מינון</strong>
+                                                <span>@item.potency_title</span>
+                                            </div>
+                                            <div class="abuCartSpecRow abuCartSpecOption">
+                                                <strong>זן</strong>
+                                                <span><bdi>@item.strain_title</bdi></span>
+                                            </div>
+                                            @if (total_mixture_gram > 0)
+                                            {
+                                                <div class="abuCartSpecRow abuCartSpecOption">
+                                                    <strong>פארש</strong>
+                                                    <span>@mixture_cat_title @item.mixture_title</span>
+                                                </div>
+                                            }
+                                        </div>
                                     }
                                     else if (isCustomCartItem)
                                     {
@@ -328,6 +319,12 @@
                                     }
                                     else
                                     {
+                                        <div class="CartInfoItem">
+                                            נייר<div class="CartPrice">@item.paper_title @paper_color_title</div>
+                                        </div>
+                                        <div class="CartInfoItem">
+                                            מינון<div class="CartPrice">@item.potency_title</div>
+                                        </div>
                                         <div class="CartInfoItem">
                                             <div class="B" style="color:var(--green);">מפרט טכני</div>
                                             <div class="CartGrams">@total_gram.ToString("0.##", culture) גרם קססה סה"כ</div>
@@ -525,13 +522,13 @@
             list-style: none;
         }
 
-        .abuCartPage .abuCartBundleProducts li {
-            display: flex;
-            align-items: center;
-            gap: 9px;
-            padding: 6px 8px;
-            border-radius: 10px;
-            background: var(--abu-soft, #f2f7f4);
+        .abuCartPage .abuCartBundleProducts .abuCartBundleProduct {
+            display: block;
+            min-width: 0;
+            padding: 10px;
+            border: 1px solid var(--abu-border, #dce7df);
+            border-radius: 12px;
+            background: #fff;
             color: var(--abu-ink, #153b31);
             overflow-wrap: anywhere;
         }
@@ -594,6 +591,11 @@
         .abuCartSpecOption span {
             min-width: 0;
             overflow-wrap: anywhere;
+        }
+
+        .abuCartCustomSpecs > .abuCartSpecRow:first-child {
+            padding-block-start: 0;
+            border-block-start: 0;
         }
 
         .abuCartSpecRow:last-child {
