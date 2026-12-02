@@ -1,85 +1,126 @@
-﻿@using Faysal.Helpers
-@inject IHttpContextAccessor HttpContextAccessor
+@using Faysal.Helpers
 
 @{
     Layout = null;
-    var context = HttpContextAccessor.HttpContext;
-    var Request = context.Request;
-    var culture = new System.Globalization.CultureInfo("he-IL");
-    string? member_nick = HttpContextAccessor.HttpContext!.Session.GetString("member_nick");
-
-    string Param(string key) =>
-        Request.HasFormContentType && Request.Form.ContainsKey(key)
-            ? Request.Form[key].ToString()
-            : Request.Query.ContainsKey(key)
-                ? Request.Query[key].ToString()
-                : "";
-
-    int u_id = 0; try { u_id = WebSecurity.CurrentUserId; } catch { }
-    var db = Database.Open("faysal");
-    var sqlSelect = "";
-
-    sqlSelect = "SELECT id,ts,q,a,likes FROM faq ORDER BY sort_order";
-    var faqs = db.Query(sqlSelect, u_id);
-    db.Close();
+    using var db = Database.Open("faysal");
+    var faqs = db.Query("SELECT q,a FROM faq ORDER BY sort_order");
 }
 
-<section class="wel_sec">
-    <div class="container">
+<style>
+    .abuFaq {
+        box-sizing: border-box;
+        width: min(100%, 580px);
+        margin-inline: auto;
+        padding: 12px 14px 100px;
+        background: #fff;
+        color: var(--abu-ink, #153b31);
+    }
 
-        <div class="top_spacer"></div>
-        <div class="mainGreet">שלום @member_nick
-            <div class="LogOffBtn" onclick="AjaxActions('Logout');">התנתקות</div>
-        
-        </div>
-        <img class="logo" style="margin:5px;" src="images/newlogo.png" />
-        <div class="MainMenuTitle">
-            שאלות נפוצות
+    .abuFaqHeader {
+        text-align: center;
+        margin-block-end: 26px;
+    }
 
-        </div>
-        <div class="B">
+        .abuFaqHeader img {
+            display: block;
+            height: clamp(136px, 40vw, 160px);
+            margin: 0 auto 26px;
+            object-fit: contain;
+        }
 
+        .abuFaqHeader h1 {
+            margin: 0;
+            color: var(--abu-brand, #104638);
+            font-size: 1.625rem;
+            line-height: 1.2;
+        }
 
+    .abuFaqList {
+        display: grid;
+        gap: 8px;
+    }
 
-            @foreach(var faq in faqs)
+    .abuFaqItem {
+        border: 1px solid var(--abu-border, #dce7df);
+        border-radius: 14px;
+    }
+
+    .abuFaqQuestion {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        box-sizing: border-box;
+        min-height: 48px;
+        padding: 10px 13px;
+        border-radius: inherit;
+        background: var(--abu-soft, #f2f7f4);
+        color: var(--abu-brand, #104638);
+        font-weight: 700;
+        list-style: none;
+        cursor: pointer;
+    }
+
+        .abuFaqQuestion::marker {
+            content: "";
+        }
+
+        .abuFaqQuestion::-webkit-details-marker {
+            display: none;
+        }
+
+        .abuFaqQuestion::after {
+            content: "";
+            flex: 0 0 7px;
+            height: 7px;
+            margin-inline: 3px;
+            border-right: 2px solid currentColor;
+            border-bottom: 2px solid currentColor;
+            transform: rotate(45deg);
+        }
+
+    .abuFaqItem[open] > .abuFaqQuestion {
+        border-end-start-radius: 0;
+        border-end-end-radius: 0;
+    }
+
+        .abuFaqItem[open] > .abuFaqQuestion::after {
+            transform: rotate(225deg);
+        }
+
+    .abuFaqQuestion:focus-visible {
+        outline: 2px solid var(--abu-brand, #104638);
+        outline-offset: 2px;
+    }
+
+    .abuFaqAnswer {
+        padding: 12px 13px;
+        border-block-start: 1px solid var(--abu-border, #dce7df);
+        line-height: 1.55;
+        white-space: pre-line;
+        overflow-wrap: anywhere;
+    }
+</style>
+
+<section class="abuFaq" data-account-view="faq" dir="rtl" aria-labelledby="AbuFaqHeading">
+    <header class="abuFaqHeader">
+        <img src="@Url.Content("~/images/smallLogo.png")" alt="אבו פייסל" />
+        <h1 id="AbuFaqHeading">שאלות נפוצות</h1>
+    </header>
+    @if (faqs.Count == 0)
+    {
+        <p>אין שאלות להצגה.</p>
+    }
+    else
+    {
+        <div class="abuFaqList">
+            @foreach (var item in faqs)
             {
-                <div class="B">
-                    <div class="MainMenuBtn" onclick="Accordionize('faq_@faq.id');">
-                        @faq.q
-                    </div>
-                    <div class="B" style="text-align:center">
-                        <center>
-                            <button class="accordion" id="faq_@faq.id" style="display:none"></button>
-
-                            <div class="panel" style="width:90%;padding:0">
-
-                                <div class="PropItemQuanMenu" style="padding:10px;">
-                                    @faq.a
-                                </div>
-
-
-
-                            </div>
-
-                        </center>
-
-                    </div>
-                </div>
-
+                <details class="abuFaqItem">
+                    <summary class="abuFaqQuestion">@item.q</summary>
+                    <div class="abuFaqAnswer">@item.a</div>
+                </details>
             }
-
-           
-     
-            <div class="B">
-                <div class="MainMenuCloseBtn" onclick="controller.open('MainMenu'); ">סגירת תפריט
-                    <img class="MainMenuIcon" src="~/images/x.png" />
-                </div>
-                
-            </div>
-
-
         </div>
-
-    </div>
-    </section>
-
+    }
+</section>

@@ -307,6 +307,7 @@ function CancelSiteSidebarRequest(sidebar) {
     SiteSidebarRequests.delete(sidebar);
     if (request.loader) request.loader.style.display = "none";
     request.xhr.abort();
+    if (typeof UpdateSiteBarsVisibility === "function") UpdateSiteBarsVisibility();
 }
 
 function sbload(sideBar, url, loader_element, form_name, open_after_load) {
@@ -320,6 +321,7 @@ function sbload(sideBar, url, loader_element, form_name, open_after_load) {
 
     CancelSiteSidebarRequest(sideBar);
     SiteSidebarRequests.set(sideBar, { xhr, loader });
+    if (typeof UpdateSiteBarsVisibility === "function") UpdateSiteBarsVisibility();
 
     if (!open_after_load) {
         if (origin !== sideBar) content.replaceChildren();
@@ -332,6 +334,7 @@ function sbload(sideBar, url, loader_element, form_name, open_after_load) {
 
         SiteSidebarRequests.delete(sideBar);
         if (loader) loader.style.display = "none";
+        if (typeof UpdateSiteBarsVisibility === "function") UpdateSiteBarsVisibility();
 
         const active = controller.getActiveSlidebar();
         if (open_after_load ? active !== origin : active !== sideBar && currentlyOpenSidebar !== sideBar)

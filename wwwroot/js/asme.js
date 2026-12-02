@@ -448,6 +448,17 @@ function AjaxUpdate(theAction, return_container, loaderElement, param1, param2, 
     formData.append("param4", param4);
 
     var xmlhttp = new XMLHttpRequest();
+    const reloadsSidebar = typeof SiteBarContentLoads !== "undefined" &&
+        controller.getSlidebars().some(sidebar => return_container === sidebar + "Content");
+    if (reloadsSidebar) {
+        SiteBarContentLoads.add(xmlhttp);
+        UpdateSiteBarsVisibility();
+        xmlhttp.addEventListener("loadend", () => {
+            SiteBarContentLoads.delete(xmlhttp);
+            if (xmlhttp.status !== 200 && loaderElement) hideElement(loaderElement);
+            UpdateSiteBarsVisibility();
+        });
+    }
     xmlhttp.onreadystatechange = function () {
         if (this.readyState == 4 && this.status == 200) {
 

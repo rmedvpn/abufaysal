@@ -1,319 +1,344 @@
-﻿@using Faysal.Helpers
+@using System
+@using Faysal.Helpers
 @inject IHttpContextAccessor HttpContextAccessor
 
 @{
     Layout = null;
-    var context = HttpContextAccessor.HttpContext;
-    var Request = context.Request;
-    var culture = new System.Globalization.CultureInfo("he-IL");
-    var Session = context.Session;
+    int userId = WebSecurity.CurrentUserId;
+    if (userId <= 0) { return; }
 
-    string? member_nick = HttpContextAccessor.HttpContext!.Session.GetString("member_nick");
+    var session = HttpContextAccessor.HttpContext!.Session;
+    string? nickname = session.GetString("member_nick");
+    var culture = System.Globalization.CultureInfo.GetCultureInfo("he-IL");
+    int attempts = session.GetInt32("pw_attempts") ?? 0;
+    const int maxAttempts = 4;
 
-    string Param(string key) =>
-        Request.HasFormContentType && Request.Form.ContainsKey(key)
-            ? Request.Form[key].ToString()
-            : Request.Query.ContainsKey(key)
-                ? Request.Query[key].ToString()
-                : "";
-
-    int u_id = 0; try { u_id = WebSecurity.CurrentUserId; } catch { }
-    var db = Database.Open("faysal");
-    var sqlSelect = "";
-    const int MAX_ATTEMPTS = 4;
-    int attemptCount = Session.GetInt32("pw_attempts") ?? 0;
-    sqlSelect = "SELECT TOP(5) order_id,ts,order_status,grand_total FROM ordertracking WHERE u_id=@0 ORDER BY ts DESC";
-    var orders = db.Query(sqlSelect, u_id);
-    sqlSelect = "SELECT id,address_nick,address_notes,is_active,disp_address FROM Addresses WHERE is_active=1 AND u_id=@0 ORDER BY last_active DESC";
-    var addresses = db.Query(sqlSelect, u_id);
-    sqlSelect = "SELECT wanum_mask,email_mask,tlg_mask FROM USERS WHERE u_id=@0 ";
-    var user = db.QuerySingle(sqlSelect, u_id);
-
-    string email_mask = ""; try { email_mask = user.email_mask; } catch { }
-    string wanum_mask = ""; try { wanum_mask = user.wanum_mask; } catch { }
-    string tlg_mask = ""; try { tlg_mask = user.tlg_mask; } catch { }
-
-
-    db.Close();
+    using var db = Database.Open("faysal");
+    var orders = db.Query("SELECT TOP(5) order_id,ts,order_status,grand_total FROM ordertracking WHERE u_id=@0 ORDER BY ts DESC", userId);
+    var addresses = db.Query("SELECT id,address_nick,address_notes,disp_address FROM Addresses WHERE is_active=1 AND u_id=@0 ORDER BY last_active DESC", userId);
+    var user = db.QuerySingle("SELECT wanum_mask,email_mask,tlg_mask FROM USERS WHERE u_id=@0", userId);
+    var contacts = new[]
+    {
+        (Label: "כתובת מייל", Code: "EMAIL", InputMode: "email", Mask: Convert.ToString((object?)user?.email_mask)),
+        (Label: "ווטסאפ", Code: "WANUM", InputMode: "tel", Mask: Convert.ToString((object?)user?.wanum_mask)),
+        (Label: "טלגרם", Code: "TLG", InputMode: "text", Mask: Convert.ToString((object?)user?.tlg_mask))
+    };
 }
 
-<section class="wel_sec">
-    <div class="container">
+<style>
+    .abuMember {
+        box-sizing: border-box;
+        width: min(100%, 580px);
+        margin-inline: auto;
+        padding: 12px 14px 100px;
+        background: #fff;
+        color: var(--abu-ink, #153b31);
+    }
 
-        <div class="mainGreet">שלום @member_nick
-            <div class="LogOffBtn" onclick="AjaxActions('Logout');">התנתקות</div>
-        
-        </div>
-        <img class="logo" style="margin:5px;" src="images/newlogo.png" />
-        <div class="MainMenuTitle">
-            אזור אישי
-        </div>
-        <div class="B">
+    .abuMemberHeader {
+        text-align: center;
+        margin-block-end: 26px;
+    }
 
+        .abuMemberHeader img {
+            display: block;
+            height: clamp(136px, 40vw, 160px);
+            margin: 0 auto 26px;
+            object-fit: contain;
+        }
 
+        .abuMemberHeader h1 {
+            margin: 0;
+            color: var(--abu-brand, #104638);
+            font-size: 1.625rem;
+            line-height: 1.2;
+        }
 
+        .abuMemberHeader p {
+            margin: 5px 0 0;
+            color: var(--abu-muted, #53665d);
+            font-size: 1rem;
+        }
 
+    .abuMemberSection {
+        margin-block-end: 14px;
+        border: 1px solid var(--abu-border, #dce7df);
+        border-radius: 14px;
+        background: #fff;
+    }
 
-            <div class="B">
-                <div class="MainMenuBtn" onclick="PageLoad('ORDERS');controller.close('BottomUp');">היסטוריית הזמנות
-                    <span class="MainMenuIcon">&gt;</span>
+        .abuMemberSection h2 {
+            margin: 0;
+            padding: 10px 13px;
+            border-radius: 13px 13px 0 0;
+            background: var(--abu-soft, #f2f7f4);
+            color: var(--abu-brand, #104638);
+            font-size: 1.0625rem;
+        }
 
-                </div>
-            </div>
+    .abuMemberSectionContent {
+        padding: 0 12px;
+    }
 
-            <div class="B">
-                <div class="MainMenuBtn" onclick="Accordionize('Acc_ChP');">
-                    שינוי סיסמא
-                    <span class="MainMenuIcon">&gt;</span>
+    .abuMember .abuMemberRow {
+        box-sizing: border-box;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px 12px;
+        min-height: 48px;
+        padding: 8px 0;
+        color: inherit;
+        text-align: start;
+    }
 
-                </div>
-            </div>
-            <div class="B" style="text-align:center">
-                <div class="B" style="text-align:center">
-                    <center>
-                        <button class="accordion" id="Acc_ChP" style="display:none"></button>
+    .abuMemberSectionContent > * + * {
+        border-block-start: 1px solid var(--abu-border, #dce7df);
+    }
 
-                        <div class="panel" style="width:90%;padding:0">
+    .abuMember button.abuMemberRow {
+        width: 100%;
+        border: 0;
+        background: transparent;
+        font: inherit;
+        cursor: pointer;
+    }
 
-                            <div id="ChPwDiv">
-                                <div class="PropItemQuanMenu">
+    .abuMemberSectionContent > button.abuMemberRow + button.abuMemberRow {
+        border-block-start: 1px solid var(--abu-border, #dce7df);
+    }
 
-                                    @if (attemptCount <= MAX_ATTEMPTS)
-                                    {
-                                        <input type="password" class="RegCode_tb" placeholder="מה הסיסמא הנוכחית שלך?" id="curPw" />
-                                        <div class="B" style="float:left">
-                                            <button type="button" class="CartQuanAddBtn" style="margin:10px;width:auto" onclick="AjaxUpdate('PwChangeVerify', 'ChPwDiv', 'MainLoader', document.getElementById('curPw').value);">שינוי סיסמא &gt;</button>
-                                        </div>
-                                    }
-                                    else
-                                    {
-                                        <div class="regErrMsg2">
-                                            סיסמא שגויה הוזנה יותר מדי פעמים!
-                                        </div>
-                                        <div class="forgotPw" onclick="PageLoad('FORGOTPW');"><u>שכחת את הסיסמא?</u></div>
+    .abuMember summary.abuMemberRow {
+        cursor: pointer;
+        list-style: none;
+    }
 
-                                    }
+    .abuMember summary::-webkit-details-marker {
+        display: none;
+    }
 
-                                </div>
+    .abuMemberRowText {
+        display: grid;
+        gap: 3px;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .abuMemberMuted {
+        color: var(--abu-muted, #53665d);
+        font-size: .875rem;
+    }
+
+    .abuMember .abuMemberChip,
+    .abuMember .abuMemberSave,
+    .abuMember .abuMemberLogout {
+        display: inline-grid;
+        place-items: center;
+        flex: none;
+        min-height: 36px;
+        padding: 4px 10px;
+        border: 1px solid var(--abu-border, #dce7df);
+        border-radius: 8px;
+        background: var(--abu-soft, #f2f7f4);
+        color: var(--abu-brand, #104638);
+        font: inherit;
+        font-size: .875rem;
+        font-weight: 700;
+    }
+
+    .abuMember .abuMemberSave {
+        background: var(--abu-brand, #104638);
+        color: #fff;
+    }
+
+    .abuMember .abuMemberSave, .abuMember .abuMemberLogout, .abuMember button.abuMemberChip {
+        cursor: pointer;
+    }
+
+    .abuMember .abuMemberActions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 8px;
+    }
+
+    .abuMember .abuMemberEditBody {
+        max-height: none !important;
+        padding-block-end: 12px;
+    }
+
+    .abuMember #UpdateMemberInfoErrDiv:empty {
+        display: none;
+    }
+
+    .abuMember #Acc_MemberAddress + .abuMemberEditBody > * + * {
+        border-block-start: 1px solid var(--abu-border, #dce7df);
+    }
+
+    .abuMember .abuMemberForm {
+        display: grid;
+        gap: 9px;
+    }
+
+        .abuMember .abuMemberForm label {
+            display: grid;
+            gap: 4px;
+        }
+
+        .abuMember .abuMemberForm :is(input, textarea),
+        .abuMember #ChPwDiv .RegCode_tb {
+            box-sizing: border-box;
+            width: 100%;
+            padding: 9px 11px;
+            border: 1px solid var(--abu-border, #dce7df);
+            border-radius: 8px;
+            background: #fff;
+            color: inherit;
+            font: inherit;
+        }
+
+    .abuMember #ChPwDiv .PropItemQuanMenu {
+        display: flow-root;
+        background: #fff;
+    }
+
+    .abuMember :is(button, summary, input, textarea):focus-visible {
+        outline: 2px solid var(--abu-brand, #104638);
+        outline-offset: 2px;
+    }
+
+    .abuMemberEmpty {
+        margin: 0;
+        padding-block: 12px;
+    }
+</style>
+
+<section class="abuMember" data-account-view="member" dir="rtl" aria-labelledby="AbuMemberHeading">
+    <header class="abuMemberHeader">
+        <img src="@Url.Content("~/images/smallLogo.png")" alt="אבו פייסל" />
+        <h1 id="AbuMemberHeading">אזור אישי</h1>
+        @if (!string.IsNullOrWhiteSpace(nickname))
+        {
+            <p>שלום <bdi>@nickname</bdi></p>
+        }
+    </header>
+
+    <section class="abuMemberSection" aria-labelledby="AbuMemberContactHeading">
+        <h2 id="AbuMemberContactHeading">פרטים אישיים</h2>
+        <div class="abuMemberSectionContent">
+            <p class="abuMemberMuted abuMemberEmpty">פרטי הקשר מוצגים באופן חלקי כדי לשמור על הפרטיות.</p>
+            <span id="Acc_UpdInf" hidden></span><div id="UpdateMemberInfoErrDiv" class="regErrMsg2 abuMemberEditBody" role="status"></div>
+            @foreach (var contact in contacts)
+            {
+                <details name="abu-member-contact">
+                    <summary class="abuMemberRow">
+                        <span class="abuMemberRowText">
+                            <strong>@contact.Label</strong>
+                            <bdi dir="ltr" class="abuMemberMuted">@(string.IsNullOrWhiteSpace(contact.Mask) ? "לא הוגדר" : contact.Mask)</bdi>
+                        </span>
+                        <span class="abuMemberChip">עריכה</span>
+                    </summary>
+                    <div class="abuMemberEditBody">
+                        <form class="abuMemberForm" data-field="@contact.Code" onsubmit="event.preventDefault(); AjaxActions('UpdateMemberInfo', this.dataset.field, 'MainLoader', this.elements.updated_info.value);">
+                            <label>@contact.Label<input name="updated_info" inputmode="@contact.InputMode" dir="ltr" required /></label>
+                            <div class="abuMemberActions">
+                                <button type="button" class="abuMemberChip" onclick="this.form.reset(); this.closest('details').open = false;">ביטול</button>
+                                <button type="submit" class="abuMemberSave">שמירה</button>
                             </div>
-
-                           
-
-
-                        </div>
-
-                    </center>
-
-                </div>
-
-            </div>
-
-
-            <div class="B">
-                <div class="MainMenuBtn" onclick="Accordionize('Acc_UpdInf');">
-                    עדכון פרטים
-                    <img class="MainMenuIcon" src="~/images/members.png" />
-                </div>
-            </div>
-            <div class="B" style="text-align:center">
-                <div class="B" style="text-align:center">
-                    <center>
-                        <button class="accordion" id="Acc_UpdInf" style="display:none"></button>
-
-                        <div class="panel" style="width:90%;padding:0">
-
-                            <div id="UpdateMemberInfoDiv">
-                                <div class="PropItemQuanMenu">
-
-                                    <div class="B">
-                                        <div class="infUpdDisclaimer">
-                                            ⚠️ בלי לחץ, אנחנו לא שומרים שום מידע שעשוי לזהות אותך
-                                        </div>
-                                        
-                                    </div>
-
-                                    <div class="B">
-                                        <span class="PInfoIcon">📧</span>
-                                        <input type="text" class="RegCode_tb" placeholder="כתובת מייל"  id="email_mask" value="@email_mask" onclick="hideElement('email_mask');showElement('email');" />
-                                        <div class="B" id="email" style="display:none;">
-                                           
-                                            <input type="text" class="infUpdate_tb" placeholder="כתובת מייל" name="email" id="email_tb" />
-                                            <button type="button" class="infUpdateBtn" onclick="AjaxActions('UpdateMemberInfo', 'EMAIL', 'MainLoader', document.getElementById('email_tb').value);">✔</button>
-                                            <button type="button" class="infCancelBtn" onclick="hideElement('email');showElement('email_mask');document.getElementById('email_tb').value=''"> <img class="infCancelBtn" src="~/images/x.png" /></button>
-
-
-                                        </div>
-                                    </div>
-                                    <div class="B">
-                                        <img class="PInfoIcon" src="~/images/wa_icon.jpg">
-                                        <input type="text" class="RegCode_tb" placeholder="#ווטסאפ"  id="wanum_mask" value="@wanum_mask" onclick="hideElement('wanum_mask');showElement('wanum');" />
-                                        <div class="B" id="wanum" style="display:none;">
-                                            <input type="text" class="infUpdate_tb" placeholder="#ווטסאפ" name="wanum" id="wanum_tb" />
-                                            <button type="button" class="infUpdateBtn" onclick="AjaxActions('UpdateMemberInfo', 'WANUM', 'MainLoader', document.getElementById('wanum_tb').value);">✔</button>
-                                           
-                                            <button type="button" class="infCancelBtn" onclick="hideElement('wanum');showElement('wanum_mask');document.getElementById('wanum_tb').value=''" "> <img class="infCancelBtn" src="~/images/x.png" /></button>
-
-                                        </div>
-                                       
-                                    </div>
-                                    <div class="B">
-                                        <img class="PInfoIcon" src="~/images/tlg_icon.jpg">
-                                        <input type="text" class="RegCode_tb" placeholder="טלגרם"  id="tlg_mask" value="@tlg_mask" onclick="hideElement('tlg_mask');showElement('tlg');" />
-                                        <div class="B" id="tlg" style="display:none;">
-                                        
-                                            <input type="text" class="infUpdate_tb" placeholder="טלגרם" name="tlg" id="tlg_tb" />
-                                            <button type="button" class="infUpdateBtn" onclick="AjaxActions('UpdateMemberInfo', 'TLG', 'MainLoader', document.getElementById('tlg_tb').value);">✔</button>
-                                            <button type="button" class="infCancelBtn" onclick="hideElement('tlg');showElement('tlg_mask');document.getElementById('tlg_tb').value=''" "> <img class="infCancelBtn" src="~/images/x.png" /></button>
-
-                                        </div>
-                                     
-                                    </div>
-                                    
-                                    <div id="UpdateMemberInfoErrDiv" class="regErrMsg2">
-
-                                    </div>
-                                    
-                                  
-                                </div>
-                            </div>
-
-
-
-
-                        </div>
-
-                    </center>
-
-                </div>
-
-            </div>
-
-
-
-            <div class="B">
-                <div class="MainMenuBtn" onclick="Accordionize('Acc_MemberAddress');">
-                    הכתובות שלי
-                    <span class="MainMenuIcon">?</span>
-                </div>
-            </div>
-            <div class="B" style="text-align:center">
-                <div class="B" style="text-align:center">
-                    <center>
-                        <button class="accordion" id="Acc_MemberAddress" style="display:none"></button>
-
-                        <div class="panel" style="width:90%;padding:0">
-                        
-                            <div id="UpdateMemberInfoDiv">
-                                <div class="PropItemQuanMenu">
-                                    <div class="AddAddressDiv" onclick="Accordionize('AccAddAress');FixAccordion('Acc_MemberAddress');">
-                                        ➕ הוספת כתובת
-                                    </div>
-
-                                    <button class="accordion" style="display:none" id="AccAddAress"></button>
-                                    <div class="panel">
-                                        <form id="AddAddressForm">
-                                        <div style="" id="new_address_div">
-
-                                            <div class="B">
-                                                <div class="Chkout_TbRow">
-
-                                                    <div class="CkotPropRow">
-                                                        <div class="Chkout_TbRTite">רחוב</div>
-
-                                                        <input type="text" class="Chkout_tb" id="address" name="address">
-
-                                                    </div>
-                                                </div>
-
-                                                <div class="Chkout_TbRow">
-
-                                                    <div class="CkotPropRow">
-                                                        <div class="Chkout_TbRTite">עיר</div>
-
-                                                        <input type="text" class="Chkout_tb" id="city" name="city">
-
-                                                    </div>
-                                                </div>
-                                                <div class="Chkout_TbRow">
-
-                                                    <div class="CkotPropRow">
-                                                        <div class="Chkout_TbRTite">הערות<br />לכתובת</div>
-                                                        <textarea class="Chkout_tb" id="ship_notes" name="ship_notes"></textarea>
-                                                    </div>
-                                                </div>
-
-
-
-                                                <div class="B">
-                                                  
-                                                    <div class="B" >
-                                                        <div class="Chkout_TbRow">
-
-                                                            <div class="CkotPropRow">
-                                                                <div class="Chkout_TbRTite">כינוי?</div>
-
-                                                                <input type="text" class="Chkout_tb" name="Address_nick" id="Address_nick" placeholder="למשל 'בית'.." onclick="this.value='';document.getElementById('Address_remember').checked=true;">
-
-                                                            </div>
-                                                        </div>
-                                                        <div class="B">
-                                                            <div class="regErrMsg2" id="AddAddressErrDiv" style="float:right"></div>
-                                                                <button type="button" class="infUpdateBtn" onclick="AjaxActions('AddAddress', '', 'MainLoader', 'AddAddressForm');">✔</button>
-                                                            <button type="button" class="infUpdateBtn" style="background-color:var(--variable-collection-light-green);" onclick="Accordionize('AccAddAress');FixAccordion('Acc_MemberAddress');"> <img class="infCancelBtn" src="~/images/x.png" /></button>
-                                                            
-                                                        </div>
-
-                                                    </div>
-
-                                                </div>
-
-                                            </div>
-
-
-                                        </div>
-                                        </form>
-                                    </div>
-
-                                    @foreach(var address in addresses)
-                                    {
-                                        <div class="B">
-                                            <span class="PInfoIcon">🏠</span>
-                                            <div class="A">
-                                                <button type="button" class="infDelBtn" onclick="AjaxActions('DeleteAddress', '@address.id', 'MainLoader',@address.id);"> <img class="infCancelBtn" src="~/images/x.png" /></button>
-                                                <span style="color:var(--brown);font-weight:bold;">@address.address_nick:</span> @address.disp_address<br /><span class="MiniTag" style="color:gray">@address.address_notes</span>
-                                                
-                                            </div>
-                                            
-                                        </div>
-                                    }
-                                    
-                                    
-                                </div>
-                            </div>
-
-
-
-
-                        </div>
-
-                    </center>
-
-                </div>
-
-            </div>
-
-
-            <div class="B">
-                <div class="MainMenuCloseBtn" onclick="controller.open('MainMenu'); ">סגירת תפריט
-                    <img class="MainMenuIcon" src="~/images/x.png" />
-                </div>
-                
-            </div>
-
-            <div class="Spacer100">&nbsp;</div>
+                        </form>
+                    </div>
+                </details>
+            }
         </div>
-
-    </div>
     </section>
 
+    <section class="abuMemberSection" aria-labelledby="AbuMemberOrderHeading">
+        <h2 id="AbuMemberOrderHeading">היסטוריית הזמנות</h2>
+        <div class="abuMemberSectionContent">
+            @if (orders.Count == 0)
+            {
+                <p class="abuMemberMuted abuMemberEmpty">אין הזמנות להצגה.</p>
+            }
+            @foreach (var order in orders)
+            {
+                int status = order.order_status;
+                string orderUrl = Url.Content("~/Caller") + (status == 50 ? "?p1=OrderFeedback&p2=" : "?p1=OrderInfo&p2=") + order.order_id;
+                string statusText = AppFunctions.GetTitleById("OrderStatus", status);
+                <button type="button" class="abuMemberRow" data-order-url="@orderUrl" onclick="sbload('SubMenu', this.dataset.orderUrl);">
+                    <span class="abuMemberRowText">
+                        <strong>הזמנה <bdi>@order.order_id</bdi></strong>
+                        <span class="abuMemberMuted">@order.ts.ToString("dd/MM/yyyy") · @statusText</span>
+                    </span>
+                    <bdi dir="ltr" class="abuMemberChip">₪ @Convert.ToDecimal((object?)order.grand_total).ToString("N2", culture)</bdi>
+                </button>
+            }
+        </div>
+    </section>
 
+    <section class="abuMemberSection" aria-labelledby="AbuMemberAddressHeading">
+        <h2 id="AbuMemberAddressHeading">הכתובות שלי</h2>
+        <div class="abuMemberSectionContent">
+            <span id="Acc_MemberAddress" hidden></span>
+            <div class="abuMemberEditBody">
+                @if (addresses.Count == 0)
+                {
+                    <p class="abuMemberMuted abuMemberEmpty">אין כתובות שמורות.</p>
+                }
+                @foreach (var address in addresses)
+                {
+                    <div class="abuMemberRow">
+                        <span class="abuMemberRowText">
+                            <strong>@address.address_nick</strong>
+                            <bdi class="abuMemberMuted">@address.disp_address</bdi>
+                            @if (!string.IsNullOrWhiteSpace(Convert.ToString((object?)address.address_notes)))
+                            {
+                                <span class="abuMemberMuted">@address.address_notes</span>
+                            }
+                        </span>
+                        <button type="button" class="abuMemberChip" data-address-id="@address.id" onclick="AjaxActions('DeleteAddress', this.dataset.addressId, 'MainLoader', this.dataset.addressId);">הסרה</button>
+                    </div>
+                }
+                <details>
+                    <summary id="AccAddAress" class="abuMemberRow"><span class="abuMemberChip">הוספת כתובת</span></summary>
+                    <div class="abuMemberEditBody">
+                        <form id="AddAddressForm" class="abuMemberForm" onsubmit="event.preventDefault(); AjaxActions('AddAddress', '', 'MainLoader', this.id);">
+                            <label>רחוב<input name="address" autocomplete="street-address" required /></label>
+                            <label>עיר<input name="city" autocomplete="address-level2" required /></label>
+                            <label>כינוי לכתובת<input name="address_nick" placeholder="למשל, בית" required /></label>
+                            <label>הערות לכתובת<textarea name="ship_notes" rows="2"></textarea></label>
+                            <div id="AddAddressErrDiv" class="regErrMsg2" role="status"></div>
+                            <div class="abuMemberActions">
+                                <button type="button" class="abuMemberChip" onclick="this.form.reset(); this.closest('details').open = false;">ביטול</button>
+                                <button type="submit" class="abuMemberSave">שמירה</button>
+                            </div>
+                        </form>
+                    </div>
+                </details>
+            </div>
+        </div>
+    </section>
+
+    <section class="abuMemberSection" aria-labelledby="AbuMemberSecurityHeading">
+        <h2 id="AbuMemberSecurityHeading">אבטחה וחשבון</h2>
+        <div class="abuMemberSectionContent">
+            <details>
+                <summary id="Acc_ChP" class="abuMemberRow"><strong>שינוי סיסמה</strong><span class="abuMemberChip">עריכה</span></summary>
+                <div id="ChPwDiv" class="abuMemberEditBody">
+                    @if (attempts <= maxAttempts)
+                    {
+                        <form class="abuMemberForm" onsubmit="event.preventDefault(); AjaxUpdate('PwChangeVerify', 'ChPwDiv', 'MainLoader', this.elements.curPw.value);">
+                            <label>הסיסמה הנוכחית<input type="password" id="curPw" name="curPw" autocomplete="current-password" required /></label>
+                            <div class="abuMemberActions"><button type="submit" class="abuMemberSave">המשך</button></div>
+                        </form>
+                    }
+                    else
+                    {
+                        <p class="regErrMsg2">הוזנה סיסמה שגויה יותר מדי פעמים.</p>
+                        <button type="button" class="abuMemberChip" onclick="PageLoad('FORGOTPW');">שכחת את הסיסמה?</button>
+                    }
+                </div>
+            </details>
+            <div class="abuMemberRow"><button type="button" class="abuMemberLogout" onclick="AjaxActions('Logout');">התנתקות</button></div>
+        </div>
+    </section>
+</section>

@@ -45,7 +45,7 @@
 
     if (order_id > 0)
     {
-        cart = db.Query("SELECT * FROM orderitems WHERE order_id=@0 order by ts", order_id);
+        cart = db.Query("SELECT i.* FROM orderitems i WHERE i.order_id=@0 AND EXISTS (SELECT 1 FROM OrderTracking o WHERE o.order_id=i.order_id AND o.u_id=@1) ORDER BY i.ts,i.serial", order_id, u_id);
     }
     else
     {
@@ -66,10 +66,11 @@
     decimal free_shipping_deficit = 0;
 
     bool isStorefrontReview = callingPage == "ORDERREVIEW" && ViewData["IsCartCheckoutReview"] is true;
-    bool useStorefrontCards = order_id <= 0 && (callingPage == "CART" || isStorefrontReview);
+    bool isOrderHistory = order_id > 0 && callingPage == "ORDERINFO";
+    bool useStorefrontCards = isOrderHistory || (order_id <= 0 && (callingPage == "CART" || isStorefrontReview));
     string noPicture = Url.Content("~/images/nopic.jpg");
     bool is_actions = false;
-    if (callingPage == "CART")
+    if (order_id <= 0 && callingPage == "CART")
     {
         is_actions = true;
     }
@@ -93,19 +94,19 @@
                 foreach (var item in cart)
                 {
                     itemCounter++;
-                    decimal item_total = item.sale_price * item.quanOfPackages;
-                    decimal total_gram = item.total_gram ;
-                    decimal total_potent_gram = item.total_potent_gram ;
+                    decimal item_total = Convert.ToDecimal((object?)item.sale_price) * Convert.ToInt32((object?)item.quanOfPackages);
+                    decimal total_gram = Convert.ToDecimal((object?)item.total_gram);
+                    decimal total_potent_gram = Convert.ToDecimal((object?)item.total_potent_gram);
                     decimal total_mixture_gram = total_gram - total_potent_gram;
                     decimal unit_sale_price = 0;
                     order_total += item_total;
-                    int mixture_option_id = item.mixture_option_id;
+                    int mixture_option_id = Convert.ToInt32((object?)item.mixture_option_id);
                     sqlSelect = "SELECT cat_title,cat_title_e FROM MixtureOptions WHERE id=@0";
                     var mixtureOpt = db.QuerySingle(sqlSelect, mixture_option_id);
                     string mixture_cat_title = "";
                     try { mixture_cat_title = mixtureOpt.cat_title; } catch { }
 
-                    int paper_color_id = item.paper_color;
+                    int paper_color_id = Convert.ToInt32((object?)item.paper_color);
                     sqlSelect = "SELECT * FROM PaperColors WHERE id=@0";
                     var PaperOpt = db.QuerySingle(sqlSelect, paper_color_id);
                     string paper_color_title = "";
@@ -129,6 +130,8 @@
                         ? Url.Page("/pImgView", new { strain_id = strainId, size = "tn" }) ?? noPicture
                         : noPicture;
                     int catalogId = ReadCatalogId(snapshot);
+                    string catalogTitle = ReadCatalogText(snapshot, "title");
+                    string itemTitle = string.IsNullOrWhiteSpace(catalogTitle) ? Convert.ToString((object?)item.quan_title) ?? "" : catalogTitle;
                     string thumbnail = catalogId > 0 && (kind == "product" || isBundle)
                         ? Url.Page("/CatalogImage", new { kind, id = catalogId }) ?? noPicture
                         : strainImage;
@@ -138,8 +141,8 @@
                         @if (useStorefrontCards)
                         {
                             <div class="abuCartCardHeader">
-                                <img class="abuCartThumbnail" src="@thumbnail" alt="" width="60" height="60" loading="lazy" />
-                                <div class="CartRowTitle">@item.quan_title</div>
+                                <img class="abuCartThumbnail" src="@thumbnail" alt="" width="60" height="60" loading="lazy" data-placeholder="@noPicture" onerror="this.onerror=null; this.src=this.dataset.placeholder;" />
+                                <div class="CartRowTitle">@itemTitle</div>
                             </div>
                         }
                         else
@@ -241,6 +244,10 @@
                                             </li>
                                         }
                                     </ol>
+                                }
+                                else if (isOrderHistory && isBundle)
+                                {
+                                    <div class="abuCartItemDescription">פרטי המוצרים בחבילה אינם זמינים.</div>
                                 }
                                 else if (!useStorefrontCards || total_gram > 0)
                                 {
@@ -412,7 +419,7 @@
             }
             order_total_including_shipping = order_total + shipping_charge;
 
-            if (useStorefrontCards)
+            if (useStorefrontCards && !isOrderHistory)
             {
                 string shippingLabel = shipping_charge > 0
                     ? $"עלות משלוח {shipping_charge.ToString("C0", culture)}"
@@ -420,7 +427,7 @@
 
                 <span hidden data-cart-grand-total="@order_total_including_shipping.ToString(CultureInfo.InvariantCulture)" data-cart-shipping-label="@shippingLabel"></span>
             }
-            else
+            else if (!isOrderHistory)
             {
                 <div class="A" style="text-align:right">
                     <div class="B">

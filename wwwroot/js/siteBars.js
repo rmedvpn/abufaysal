@@ -41,6 +41,8 @@ const SiteTopBarConfig = {
     default: { right: ["member"], center: [], left: ["home"] },
     home: { right: [], center: [], left: ["notifications"] },
     "thank-you": { right: [], center: [], left: [] },
+    checkout: { right: ["back"], center: [], left: [] },
+    backWithContact: { right: ["back"], center: [], left: ["contact"] },
     custom: { right: ["back"], center: [], left: ["contact"] },
     builder: { right: ["back"], center: [], left: ["notifications"] },
     StorefrontSb: { right: ["back"], center: [], left: ["notifications"] },
@@ -81,9 +83,14 @@ function UpdateSiteTopBar(sidebar) {
     const orderView = content?.querySelector("[data-order-view]");
     if (orderView?.dataset.orderView === "thank-you") view = "thank-you";
     else if (!sidebar && orderView) view = "builder";
-    const config = orderView?.dataset.orderView === "custom"
-        ? SiteTopBarConfig.custom
-        : SiteTopBarConfig[sidebar] || SiteTopBarConfig[view];
+    const accountView = content?.querySelector("[data-account-view]");
+    const checkoutView = orderView?.dataset.orderView === "checkout" || orderView?.dataset.orderView === "review";
+    let config = SiteTopBarConfig[sidebar] || SiteTopBarConfig[view];
+    if (checkoutView) config = SiteTopBarConfig.checkout;
+    else if (accountView || orderView?.dataset.orderView === "cart" || content?.querySelector(".abuOrderHistory")) {
+        config = SiteTopBarConfig.backWithContact;
+    }
+    else if (orderView?.dataset.orderView === "custom") config = SiteTopBarConfig.custom;
 
     for (const position of ["Right", "Center", "Left"]) {
         const group = document.getElementById("SiteTopBar" + position);
@@ -248,7 +255,8 @@ function UpdateSiteBottomBar(sidebar) {
     const action = document.getElementById("SiteBottomBarAction");
     action.disabled = false;
 
-    label.textContent = catalog ? "לסל ולתשלום" : hasParent ? "חזרה" : config.title;
+    const accountView = content?.querySelector("[data-account-view]");
+    label.textContent = accountView ? "→ חזרה" : catalog ? "לסל ולתשלום" : hasParent ? "חזרה" : config.title;
     const count = Number(catalog?.dataset.cartCount);
     const catalogHasItems = count > 0;
     const checkoutAmount = document.getElementById("SiteBottomBarCheckoutAmount");
@@ -261,7 +269,7 @@ function UpdateSiteBottomBar(sidebar) {
         summary.textContent = count === 1 ? "פריט אחד בהזמנה" : count + " פריטים בהזמנה";
     }
 
-    action.onclick = catalog ? () => PageLoad("CART") : config.action;
+    action.onclick = accountView ? CloseSiteBarSidebar : catalog ? () => PageLoad("CART") : config.action;
 
     const newBuilder = document.getElementById("SiteBottomBarNewBuilder");
     const builderAdded = builder?.dataset.addedToCart === "true";
@@ -332,11 +340,11 @@ function UpdateSiteBottomBar(sidebar) {
         label.textContent = "להשלמת ההזמנה ←";
         action.onclick = () => OpenCartCheckout(cart);
     } else if (checkout && hasCartItems) {
-        label.textContent = "סקירת ההזמנה ←";
+        label.textContent = "המשך לאישור ההזמנה ←";
         action.onclick = OpenCartReview;
     } else if (review && hasCartItems) {
         const form = review.querySelector("#ReviewOrderForm");
-        label.textContent = "ביצוע הזמנה";
+        label.textContent = "לחיצה אחרונה לאישור ←";
         action.disabled = !form || review.dataset.submitting === "true";
         action.onclick = () => {
             if (!form || review.dataset.submitting === "true") return;
@@ -358,8 +366,8 @@ function UpdateSiteBottomBar(sidebar) {
         action.onclick = () => SiteTopBarButtons.home.action(topBar);
     }
 
-    document.getElementById("SiteBottomBarMember").hidden = Boolean(catalog || builder || cart || checkout || review || thankYou) || !config.showShortcuts;
-    document.getElementById("SiteBottomBarFaq").hidden = Boolean(catalog || builder || cart || checkout || review || thankYou) || !config.showShortcuts;
+    document.getElementById("SiteBottomBarMember").hidden = Boolean(accountView || catalog || builder || cart || checkout || review || thankYou) || !config.showShortcuts;
+    document.getElementById("SiteBottomBarFaq").hidden = Boolean(accountView || catalog || builder || cart || checkout || review || thankYou) || !config.showShortcuts;
 }
 
 function ApplyCatalogBarSummary(catalog, response, quantities) {
@@ -971,6 +979,24 @@ async function RequestBuilderQuote(builder) {
     }
 }
 
+let siteBarTransitionCount = 0;
+let siteBarRevealFrame = 0;
+const SiteBarContentLoads = new Set();
+
+function UpdateSiteBarsVisibility() {
+    cancelAnimationFrame(siteBarRevealFrame);
+    const busy = () => siteBarTransitionCount > 0 || SiteSidebarRequests.size > 0 || SiteBarContentLoads.size > 0;
+    if (busy()) {
+        document.body.classList.add("siteBarsBusy");
+        return;
+    }
+
+    // A close event can be followed immediately by the next sidebar's opening event.
+    siteBarRevealFrame = requestAnimationFrame(() => {
+        if (!busy()) document.body.classList.remove("siteBarsBusy");
+    });
+}
+
 function InitSiteBars() {
     const member = document.getElementById("SiteBottomBarMember");
     const faq = document.getElementById("SiteBottomBarFaq");
@@ -995,8 +1021,28 @@ function InitSiteBars() {
         refresh(controller.getActiveSlidebar());
     }
 
-    $(controller.events).on("opening", function (event, sidebar) { refresh(sidebar); });
-    $(controller.events).on("opened closed", updateActiveBars);
+    function hideBarsBeforeAction(event) {
+        const button = event.target.closest("button");
+        if (!button || button.disabled || button.closest("#CatalogBundlePanel, #SiteBottomBarBuilderQuantity")) return;
+
+        // Let the click handler run normally. If it starts a sidebar load or
+        // transition, the shared lifecycle keeps the bars hidden.
+        document.body.classList.add("siteBarsBusy");
+        UpdateSiteBarsVisibility();
+    }
+
+    document.getElementById("TopActionBar")?.addEventListener("click", hideBarsBeforeAction, true);
+    document.getElementById("SiteBottomBar")?.addEventListener("click", hideBarsBeforeAction, true);
+
+    $(controller.events).on("opening closing", function () {
+        siteBarTransitionCount++;
+        UpdateSiteBarsVisibility();
+    });
+    $(controller.events).on("opened closed", function () {
+        siteBarTransitionCount = Math.max(0, siteBarTransitionCount - 1);
+        updateActiveBars();
+        UpdateSiteBarsVisibility();
+    });
 
     const observer = new MutationObserver(updateActiveBars);
     observer.observe(document.getElementById("MainBodyContent"), { childList: true });

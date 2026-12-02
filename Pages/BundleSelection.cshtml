@@ -28,7 +28,7 @@
         return string.IsNullOrWhiteSpace(hebrew) ? english?.Trim() : hebrew.Trim();
     }
 
-    string ProductComponents(JsonElement product)
+    string[] ProductComponents(JsonElement product)
     {
         int strainId = OptionId(product, "strain_option_id");
         int potencyId = OptionId(product, "mixture_potency_option_id");
@@ -36,7 +36,7 @@
         int paperId = OptionId(product, "paper_option_id");
 
         if (strainId <= 0 && mixtureId <= 0 && paperId <= 0)
-            return "";
+            return Array.Empty<string>();
 
         var options = orderOptions ??= OrderOptionsCache.Get();
         var components = new List<string>(3);
@@ -67,7 +67,7 @@
             if (!string.IsNullOrWhiteSpace(name)) components.Add(name);
         }
 
-        return string.Join(", ", components);
+        return components.ToArray();
     }
 }
 
@@ -95,7 +95,7 @@ else
                         var choice = slot[j];
                         var imageUrl = Url.Page("/CatalogImage", new { kind = "product", id = choice.Id }) ?? placeholderUrl;
                         var product = products.FirstOrDefault(entry => OptionId(entry, "id") == choice.Id);
-                        var components = product.ValueKind == JsonValueKind.Object ? ProductComponents(product) : "";
+                        var components = product.ValueKind == JsonValueKind.Object ? ProductComponents(product) : Array.Empty<string>();
                         <article class="abuBundleProduct" dir="rtl">
                             <label class="abuCatalogCard abuBundleProductCard">
                                 <img class="abuCatalogPhoto" src="@imageUrl" alt="" decoding="async"
@@ -104,7 +104,12 @@ else
                                     <strong>@choice.Title</strong>
                                     @if (components.Length > 0)
                                     {
-                                        <div class="abuCatalogComponents"><bdi dir="rtl">@components</bdi></div>
+                                        <div class="abuCatalogComponents">
+                                            @foreach (var component in components)
+                                            {
+                                                <div><bdi dir="rtl">@component</bdi></div>
+                                            }
+                                        </div>
                                     }
                                     <div class="abuBundleProductSelection">
                                         <input type="radio" name="@slotName" value="@choice.Id" checked="@(j == 0)" required aria-label="@choice.Title" />
