@@ -46,10 +46,24 @@ namespace Faysal.Helpers
 
         public static string Logout(HttpContext context)
         {
+            int userId = WebSecurity.CurrentUserId;
             WebSecurity.Logout();
-            DoLogout(WebSecurity.CurrentUserId);
+            context.Session.Clear();
+            context.User = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity());
+
+            if (userId > 0)
+            {
+                lock (AbuCartCache.Gate(userId))
+                {
+                    AbuCartCache.Invalidate(userId);
+                    AbuUserCache.Invalidate(userId);
+                    DoLogout(userId);
+                }
+            }
+
             return "✌";
         }
+
 
         public static void DoLogout(int u_id)
         {

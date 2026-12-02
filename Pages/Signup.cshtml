@@ -1,0 +1,85 @@
+@page
+@{
+    Layout = "~/Pages/Shared/Layouts/_Auth.cshtml";
+    ViewData["Title"] = "סיום הרשמה";
+    var errors = new List<string>();
+    var code = HttpContext.Session.GetString("AbuApprovedSignupCode") ?? "";
+
+    if (code.Length == 0)
+    {
+        Response.Redirect(Url.Content("~/Register"));
+        return;
+    }
+
+    using var db = Database.Open("faysal");
+    var approval = db.QuerySingle("SELECT member_nick, member_name, birth_date, gender, wanum, email, telegram_nick FROM dbo.UserPreApprovals WHERE pa_code=@0 AND is_registered=0", code);
+    if (approval == null)
+    {
+        HttpContext.Session.Remove("AbuApprovedSignupCode");
+        Response.Redirect(Url.Content("~/Register"));
+        return;
+    }
+
+    var form = HttpMethods.IsPost(Request.Method) ? Request.Form : null;
+    if (form != null)
+    {
+        if (form["pa_code"].ToString() != code)
+        {
+            errors.Add("קוד ההרשמה לא תקין. יש לחזור להרשמה.");
+        }
+        else
+        {
+            var result = Faysal.UserSignUp(HttpContext);
+            if (!result.StartsWith("!$!", StringComparison.Ordinal))
+            {
+                HttpContext.Session.Remove("AbuApprovedSignupCode");
+                Response.Redirect(WebSecurity.IsAuthenticated ? Url.Content("~/") : Url.Content("~/Login"));
+                return;
+            }
+
+            errors.AddRange(result.Substring(3).Split(new[] { "<br>" }, StringSplitOptions.RemoveEmptyEntries));
+        }
+    }
+
+    string Value(string name, string fallback = "") => form?[name].ToString() ?? fallback;
+    string memberName = Convert.ToString((object?)approval.member_name) ?? "";
+    string maskedPhone = Faysal.MaskString(Convert.ToString((object?)approval.wanum) ?? "");
+    string approvedGender = Convert.ToString((object?)approval.gender) ?? "0";
+    string gender = Value("gender", approvedGender);
+    var approvedBirth = (object?)approval.birth_date as DateTime?;
+    bool hasApprovedBirth = approvedBirth.HasValue && approvedBirth.Value.Year > 1900;
+    string birthDate = Value("birth_date", hasApprovedBirth ? approvedBirth.GetValueOrDefault().ToString("yyyy-MM-dd") : "");
+}
+
+<h1 id="authTitle">סיום הרשמה</h1>
+<p>בחרו שם משתמש וסיסמה והשלימו את פרטי החשבון.</p>
+@await Html.PartialAsync("Shared/Partials/_AuthErrors", errors)
+
+<form method="post" asp-antiforgery="true" class="authForm">
+    <input type="hidden" name="pa_code" value="@code" />
+    <label class="authField"><span>שם מלא</span><input name="member_name" value="@(memberName.Length > 0 ? memberName : Value("member_name"))" readonly="@(memberName.Length > 0)" autocomplete="name" required /></label>
+    <label class="authField"><span>מספר ווטסאפ</span><input value="@maskedPhone" dir="ltr" readonly /></label>
+    @if (approvedGender == "0" || approvedGender.Length == 0)
+    {
+        <label class="authField"><span>אני</span>
+            <select name="gender">
+                <option value="0" selected="@(gender == "0")">נא לבחור</option>
+                <option value="1" selected="@(gender == "1")">זכר</option>
+                <option value="2" selected="@(gender == "2")">נקבה</option>
+                <option value="-1" selected="@(gender == "-1")">אחר.ת</option>
+            </select>
+        </label>
+    }
+    @if (!hasApprovedBirth)
+    {
+        <label class="authField"><span>תאריך לידה</span><input type="date" name="birth_date" value="@birthDate" autocomplete="bday" required /></label>
+    }
+    <label class="authField"><span>כתובת מייל</span><input name="email" type="email" value="@Value("email", Convert.ToString((object?)approval.email) ?? "")" autocomplete="email" dir="ltr" required /></label>
+    <label class="authField"><span>טלגרם</span><input name="telegram_nick" value="@Value("telegram_nick", Convert.ToString((object?)approval.telegram_nick) ?? "")" /></label>
+    <label class="authField"><span>שם משתמש</span><input name="UserName" value="@Value("UserName", Convert.ToString((object?)approval.member_nick) ?? "")" autocomplete="username" required /></label>
+    <label class="authField"><span>סיסמה</span><input type="password" name="password" autocomplete="new-password" required /></label>
+    <label class="authField"><span>אימות סיסמה</span><input type="password" name="password_confirm" autocomplete="new-password" required /></label>
+    <label class="authCheck"><input name="is_terms" type="checkbox" checked="@(Value("is_terms") != "")" required /><span>קראתי והסכמתי <a href="~/RegistrationTerms" target="_blank" rel="noopener">לתנאי השימוש</a></span></label>
+    <button class="authButton" type="submit">יצירת חשבון</button>
+</form>
+<nav class="authLinks"><a href="~/Register">חזרה להרשמה</a></nav>

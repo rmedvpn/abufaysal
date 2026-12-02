@@ -1,0 +1,76 @@
+@page
+@{
+    Layout = "~/Pages/Shared/Layouts/_Auth.cshtml";
+    ViewData["Title"] = "בקשת הצטרפות";
+    var errors = new List<string>();
+    var form = HttpMethods.IsPost(Request.Method) ? Request.Form : null;
+    string Value(string name) => form?[name].ToString() ?? "";
+
+    if (form != null)
+    {
+        string result = Faysal.RegisterProspect(HttpContext);
+        if (!result.StartsWith("!$!", StringComparison.Ordinal))
+        {
+            Response.Redirect(Url.Content("~/Register_thankyou"));
+            return;
+        }
+
+        errors.AddRange(result.Substring(3).Split(new[] { "<br>" }, StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    var sources = new (string Value, string Label)[] {
+        ("google", "גוגל"), ("instagram", "אינסטגרם"), ("fb", "פייסבוק"),
+        ("barcode", "סרקתי ברקוד"), ("ref", "דרך חבר.ה"), ("other", "בדרך אחרת")
+    };
+}
+
+<h1 id="authTitle">בקשת הצטרפות</h1>
+<p>מלאו את הפרטים כדי שנוכל לבדוק את הבקשה וליצור איתכם קשר.</p>
+@await Html.PartialAsync("Shared/Partials/_AuthErrors", errors)
+
+<form method="post" asp-antiforgery="true" class="authForm">
+    <label class="authField"><span>שם מלא</span><input name="prospect_name" value="@Value("prospect_name")" autocomplete="name" required /></label>
+    <label class="authField"><span>עיר מגורים</span><input name="city" value="@Value("city")" autocomplete="address-level2" required /></label>
+    <label class="authField"><span>אני</span>
+        <select name="gender">
+            <option value="0" selected="@(Value("gender") == "0")">נא לבחור</option>
+            <option value="1" selected="@(Value("gender") == "1")">זכר</option>
+            <option value="2" selected="@(Value("gender") == "2")">נקבה</option>
+            <option value="-1" selected="@(Value("gender") == "-1")">אחר.ת</option>
+        </select>
+    </label>
+    <label class="authField"><span>תאריך לידה</span><input type="date" name="birth_date" value="@Value("birth_date")" autocomplete="bday" required /></label>
+    <label class="authField"><span>מספר ווטסאפ</span><input type="tel" name="wanum" value="@Value("wanum")" autocomplete="tel" dir="ltr" required /></label>
+    <label class="authField"><span>כתובת מייל</span><input type="email" name="email" value="@Value("email")" autocomplete="email" dir="ltr" required /></label>
+    <label class="authField"><span>טלגרם</span><input name="tlg_nick" value="@Value("tlg_nick")" /></label>
+    <label class="authField"><span>פייסבוק</span><input name="fb" value="@Value("fb")" /></label>
+    <label class="authField"><span>אינסטגרם</span><input name="instagram" value="@Value("instagram")" /></label>
+    <label class="authField"><span>איך הגעת אלינו?</span>
+        <select name="ref_source" id="authReferral" required>
+            <option value="">נא לבחור</option>
+            @foreach (var source in sources)
+            {
+                <option value="@source.Value" selected="@(source.Value == Value("ref_source"))">@source.Label</option>
+            }
+        </select>
+    </label>
+    <label class="authField" id="authReferralFriend"><span>ווטסאפ של הממליצ.ה</span><input name="ref_source_desc" value="@Value("ref_source_desc")" maxlength="100" /></label>
+    <label class="authField" id="authReferralOther"><span>איך הגעת אלינו?</span><input name="ref_source_other" value="@Value("ref_source_other")" maxlength="100" /></label>
+    <label class="authCheck"><input type="checkbox" name="is_terms" checked="@(Value("is_terms") != "")" required /><span>קראתי והסכמתי <a href="~/RegistrationTerms" target="_blank" rel="noopener">לתנאי השימוש</a></span></label>
+    <button class="authButton" type="submit">שליחת הבקשה</button>
+</form>
+<nav class="authLinks"><a href="~/Register">חזרה להרשמה</a></nav>
+
+@section Scripts {
+    <script>
+        const referral = document.getElementById("authReferral");
+        function updateReferralFields() {
+            document.getElementById("authReferralFriend").hidden = referral.value !== "ref";
+            const other = document.getElementById("authReferralOther");
+            other.hidden = referral.value !== "other";
+            other.querySelector("input").required = !other.hidden;
+        }
+        referral.addEventListener("change", updateReferralFields);
+        updateReferralFields();
+    </script>
+}

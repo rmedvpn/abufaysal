@@ -1,4 +1,4 @@
-﻿@page
+@page
 @using Microsoft.AspNetCore.Http
 @inject IHttpContextAccessor HttpContextAccessor
 
@@ -6,9 +6,7 @@
     if (!WebSecurity.IsAuthenticated) { Response.Redirect("/Login"); }
     string username = WebSecurity.CurrentUserName;
     int u_id = WebSecurity.CurrentUserId;
-    var db = Database.Open("faysal");
-    var user = db.QuerySingle("SELECT member_nick FROM Users WHERE u_id=@0", u_id);
-    string member_nick = ""; try{ member_nick = user.member_nick; }catch{ member_nick = username; }
+    string member_nick = AbuUserCache.GetCurrent().Profile?.MemberNick ?? username;
     Layout = "~/Pages/Shared/Layouts/_Main.cshtml";
 
     HttpContextAccessor.HttpContext!.Session.SetString("lang", "he");

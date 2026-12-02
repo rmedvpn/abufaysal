@@ -1,0 +1,72 @@
+.abuAuth {
+    --auth-ink: #153b31;
+    --auth-green: #104638;
+    --auth-muted: #53665d;
+    --auth-border: #dce7df;
+    --auth-soft: #f2f7f4;
+    margin: 0;
+    min-height: 100vh;
+    color: var(--auth-ink);
+    background: #fff;
+    font: 1rem/1.5 Arial, sans-serif;
+}
+.abuAuth *, .abuAuth *::before, .abuAuth *::after { box-sizing: border-box; }
+.authShell {
+    width: min(100%, 36rem);
+    padding: clamp(1.75rem, 7vw, 4rem) 1rem 3rem;
+    margin-inline: auto;
+}
+.authLogo { display: block; max-width: 55%; height: auto; margin: 0 auto 1.75rem; }
+.authCard {
+    border: 1px solid var(--auth-border);
+    border-radius: 1.5rem;
+    padding: clamp(1.25rem, 5vw, 2.25rem);
+    box-shadow: 0 12px 38px rgba(21, 59, 49, .07);
+}
+.authCard h1 { margin: 0 0 .5rem; font-size: clamp(1.65rem, 6vw, 2.25rem); line-height: 1.2; }
+.authCard p { margin: 0 0 1rem; color: var(--auth-muted); }
+.authForm, .authActions, .authField { display: grid; gap: .5rem; }
+.authForm, .authActions { gap: 1rem; margin-block-start: 1.25rem; }
+.authField > span { font-weight: 700; }
+.authField input, .authField select {
+    width: 100%;
+    min-width: 0;
+    min-height: 3rem;
+    font: inherit;
+    color: inherit;
+    background: #fff;
+    border: 1px solid #bacdc0;
+    border-radius: .75rem;
+    padding: .55rem .8rem;
+}
+.authField input[readonly] { background: var(--auth-soft); }
+.authCard :focus-visible { outline: 3px solid #427e68; outline-offset: 2px; }
+.authCheck { display: flex; gap: .6rem; align-items: baseline; }
+.authCheck input { accent-color: var(--auth-green); width: 1rem; height: 1rem; flex: 0 0 auto; }
+.authButton {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 3rem;
+    padding: .55rem 1rem;
+    border: 1px solid var(--auth-green);
+    border-radius: 999px;
+    background: var(--auth-green);
+    color: #fff;
+    font: inherit;
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+}
+.authButton--secondary { background: #fff; color: var(--auth-green); border-color: #bacdc0; }
+.authLinks { display: flex; flex-wrap: wrap; gap: .65rem 1.2rem; margin-block-start: 1.25rem; }
+.authCard a:not(.authButton) { color: var(--auth-green); text-underline-offset: .18em; }
+.authAlert { margin-block: 1rem; padding: .7rem .85rem; border-radius: .75rem; background: var(--auth-soft); }
+.authAlert--error { color: #8b2924; background: #fff3f2; }
+.authAlert ul { margin: 0; padding-inline-start: 1.2rem; }
+.authTerms .logo, .authTerms .loginHeader, .authTerms button { display: none; }
+.authTerms .RegFormBg { text-align: start; }
+.authTerms .RegFormBg > .B { margin-block: .9rem; }
+
+.authCard [hidden] { display: none !important; }

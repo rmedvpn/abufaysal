@@ -1,106 +1,54 @@
-﻿@page
-@using Faysal.Helpers
-@inject IHttpContextAccessor HttpContextAccessor
+@page
 @{
-    Layout = "~/Pages/Shared/Layouts/_Mini.cshtml";
-
-    var context = HttpContextAccessor.HttpContext!;
-    var request = context.Request;
-    var response = context.Response;
-
+    Layout = "~/Pages/Shared/Layouts/_Auth.cshtml";
+    ViewData["Title"] = "התחברות";
     var errors = new List<string>();
-    string userName = "", password = "";
+    string userName = "";
+    bool rememberMe = true;
+    var returnUrl = Request.Query["ReturnUrl"].ToString();
+    bool revoked = Request.Query["reason"] == "revoked";
 
- 
-
-    // ✅ Handle POST login
-    // ✅ Handle POST login
-    if (request.Method == "POST")
+    if (HttpMethods.IsPost(Request.Method))
     {
-        userName = request.Form["UserName"];
-        password = request.Form["Password"];
-        bool rememberMe = request.Form.ContainsKey("rememberMe"); // <-- checked => true
+        userName = Request.Form["UserName"].ToString();
+        rememberMe = Request.Form.ContainsKey("rememberMe");
+        returnUrl = Request.Form["ReturnUrl"].ToString();
 
         if (string.IsNullOrWhiteSpace(userName))
-            errors.Add("שם משתמש הוא שדה חובה");
-        if (string.IsNullOrWhiteSpace(password))
-            errors.Add("חובה להזין סיסמא");
+            errors.Add("נא להזין שם משתמש.");
+        if (string.IsNullOrWhiteSpace(Request.Form["Password"].ToString()))
+            errors.Add("נא להזין סיסמה.");
 
-        if (!errors.Any())
+        if (errors.Count == 0)
         {
-            if (WebSecurity.Login(userName, password, rememberMe))
+            if (WebSecurity.Login(userName, Request.Form["Password"].ToString(), rememberMe))
             {
-                AppFunctions.DoLogin(WebSecurity.CurrentUserId); // <-- pass rememberMe
-                response.Redirect("/");
+                AppFunctions.DoLogin(WebSecurity.CurrentUserId);
+                Response.Redirect(Url.IsLocalUrl(returnUrl) ? Url.Content(returnUrl) : Url.Content("~/"));
                 return;
             }
-            else
-            {
-                errors.Add("התחברות נכשלה");
-            }
+
+            errors.Add("לא הצלחנו להתחבר. בדקו את שם המשתמש והסיסמה.");
         }
     }
 }
 
-<section class="wel_sec" style="text-align:center">
-    <div class="container" >
-        <center>
-            <div class="top_spacer"></div>
-            <img class="logo" src="images/logo_n.png" />
-            <div class="B" style="text-align:center;margin-top:25px;">
+<h1 id="authTitle">התחברות</h1>
+@if (revoked && errors.Count == 0)
+{
+    <div class="authAlert" role="status">נותקת מהחשבון. אפשר להתחבר שוב כדי להמשיך.</div>
+}
+@await Html.PartialAsync("Shared/Partials/_AuthErrors", errors)
 
-                <div class="loginHeader">
-                    התחברות
-                </div>
-                <div class="tx_block" style="font-size:20px;color:#fff;">
-
-                    <form method="post">
-
-
-
-                        <input type="text" class="Login_tb" name="UserName" placeholder="משתמש" autocomplete="username" value="@userName" />
-                        <input type="password" class="Login_tb" name="Password" placeholder="סיסמא" autocomplete="current-password"  />
-                        @if (errors.Any())
-                        {
-                            <div class="regErrMsg2">
-                                @foreach (var e in errors)
-                                {
-                                    <div>@e</div>
-                                }
-                            </div>
-                        }
-
-                        <div class="loginQuestion" >
-                            <input type="checkbox" name="rememberMe" checked style="padding:5px;margin-left:5px;height:20px;width:20px;" />
-                            לזכור אותך?
-                        </div>
-
-
-                        <button type="submit" class="LoginBigBtn" onclick="document.forms[0].submit();">התחברות</button>
-                        <button type="button" class="LoginBigBtn" onclick="window.location.href='ForgotPassword';">שכחת סיסמא?</button>
-                        <button type="button" class="LoginBigBtn" onclick="window.location.href='Register';">הרשמה</button>
-
-
-                        <div class="B" style="height:150px;">&nbsp;</div>
-
-                    </form>
-
-
-                </div>
-                <br />
-
-
-            </div>
-
-        </center>
-    </div>
-
-</section>
-
-
-
-<center>
-    <div class="copyDisc">
-        <center>2025 &copy; מערכות ישראל</center>
-    </div>
-</center>
+<form method="post" asp-antiforgery="true" class="authForm">
+    <input type="hidden" name="ReturnUrl" value="@returnUrl" />
+    <label class="authField"><span>שם משתמש</span><input name="UserName" value="@userName" autocomplete="username" required /></label>
+    <label class="authField"><span>סיסמה</span><input type="password" name="Password" autocomplete="current-password" required /></label>
+    <label class="authCheck"><input type="checkbox" name="rememberMe" checked="@rememberMe" /> לזכור אותי</label>
+    <button class="authButton" type="submit">התחברות</button>
+</form>
+<nav class="authLinks" aria-label="אפשרויות חשבון">
+    <a href="~/Register">הרשמה</a>
+    <a href="~/ForgotPassword">שכחתי סיסמה</a>
+    <a href="~/">חזרה לחנות</a>
+</nav>

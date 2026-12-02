@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using System;
 using System.Globalization;
@@ -28,66 +28,21 @@ namespace Faysal.Helpers
             public static bool IsInitialized(HttpContext ctx)
                 => ctx?.Session?.GetString(InitFlag) == "1";
 
-            public static async Task InitializeAsync(HttpContext ctx)
+            public static Task InitializeAsync(HttpContext ctx)
             {
-                // Guard: no session? bail.
-                if (ctx?.Session == null) return;
+                if (ctx?.Session == null || WebSecurity.CurrentUserId <= 0 || IsInitialized(ctx))
+                    return Task.CompletedTask;
 
-                // Already initialized? bail.
-                if (IsInitialized(ctx)) return;
-
-                // ---- Pull data you need ONCE per session ----
-                // App-wide settings you use frequently
                 var defaultShippingCharge = GetDecimalAppProp("DefaultShippingCharge");
                 var freeShippingMarker = GetDecimalAppProp("FreeShippingMarker");
 
-                // Current user (if logged in)
-                int currentUserId = 0;
-                try { currentUserId = WebSecurity.CurrentUserId; } catch { }
+                CartReCalculate(ctx);
 
-                // Minimal user profile payload (customize these fields to your schema)
-                int? sessionVersion = null;
-                bool? isBlocked = null;
-                DateTime? blockUntilUtc = null;
-
-                if (currentUserId > 0)
-                {
-                    using var db = Database.Open("faysal");
-                    try
-                    {
-                        // Pull only what you need often
-                        var row = db.QuerySingleOrDefault(
-                            "SELECT user_id, SessionVersion, IsBlocked, BlockUntilUtc FROM UserProfile WHERE user_id=@0",
-                            currentUserId
-                        );
-                        if (row != null)
-                        {
-                            try { sessionVersion = (int?)row.SessionVersion; } catch { }
-                            try { isBlocked = (bool?)row.IsBlocked; } catch { }
-                            try { blockUntilUtc = (DateTime?)row.BlockUntilUtc; } catch { }
-                        }
-                    }
-                    finally { db.Close(); }
-                }
-
-                // Optionally: prime the cart totals now (or skip and compute lazily on first cart view)
-                CartReCalculate(ctx); 
-
-                // ---- Store into session ----
-                // App settings
                 ctx.Session.SetString("Default_Shipping_Charge", defaultShippingCharge.ToString(HeIl));
                 ctx.Session.SetString("Default_Free_Shipping_Marker", freeShippingMarker.ToString(HeIl));
-
-                // User info
-                ctx.Session.SetInt32("User_Id", currentUserId);
-                if (sessionVersion.HasValue) ctx.Session.SetInt32("User_SessionVersion", sessionVersion.Value);
-                if (isBlocked.HasValue) ctx.Session.SetString("User_IsBlocked", isBlocked.Value ? "1" : "0");
-                if (blockUntilUtc.HasValue) ctx.Session.SetString("User_BlockUntilUtc", blockUntilUtc.Value.ToString("o"));
-
-                // Mark as initialized
                 ctx.Session.SetString(InitFlag, "1");
 
-                await Task.CompletedTask;
+                return Task.CompletedTask;
             }
 
             private static decimal GetDecimalAppProp(string key)
@@ -330,10 +285,30 @@ namespace Faysal.Helpers
             string lang = Param(context, "lang");
             bool is_terms = !string.IsNullOrEmpty(Param(context, "is_terms"));
             bool is_statement = !string.IsNullOrEmpty(Param(context, "is_statement"));
-            int member_id = 0; try { member_id = Convert.ToInt32(Param(context, "member_id")); } catch { }
-            int gender = 0; try { gender = Convert.ToInt32(Param(context, "gender")); } catch { }
-            int PreApprovalId = 0; try { PreApprovalId = Convert.ToInt32(Param(context, "PreApprovalId")); } catch { }
-            DateTime birth_date = defDate; try { birth_date = Convert.ToDateTime(Param(context, "birth_date")); } catch { }
+            if (string.IsNullOrWhiteSpace(pa_code))
+                return "!$!קוד הרשמה לא תקין.";
+
+            using var approvalDb = Database.Open("faysal");
+            var approval = approvalDb.QuerySingle(
+                "SELECT serial, member_id, member_name, wanum, gender, birth_date FROM dbo.UserPreApprovals WHERE pa_code=@0 AND is_registered=0",
+                pa_code);
+            if (approval == null)
+                return "!$!קוד הרשמה לא תקין.";
+
+            int member_id = Convert.ToInt32((object?)approval.member_id);
+            int PreApprovalId = (int)approval.serial;
+            string approvedName = Convert.ToString((object?)approval.member_name) ?? "";
+            if (approvedName.Length > 0)
+                member_name = approvedName;
+            wanum = Convert.ToString((object?)approval.wanum) ?? "";
+            int.TryParse(Param(context, "gender"), out int gender);
+            int approvedGender = Convert.ToInt32((object?)approval.gender);
+            if (approvedGender != 0)
+                gender = approvedGender;
+            if (!DateTime.TryParse(Param(context, "birth_date"), out DateTime birth_date))
+                birth_date = defDate;
+            if ((object?)approval.birth_date is DateTime approvedBirth && approvedBirth.Year > 1900)
+                birth_date = approvedBirth;
             int age = 0;
             if (birth_date != defDate)
             {
@@ -363,7 +338,7 @@ namespace Faysal.Helpers
                 {
                     if (password_confirm != password) { is_valid_entry = false; validationFailureMsg += "Passwords do not match!<br>"; }
                 }
-             //   if (!is_statement) { is_valid_entry = false; validationFailureMsg += "You must agree to the personal statement!<br>"; }
+                //   if (!is_statement) { is_valid_entry = false; validationFailureMsg += "You must agree to the personal statement!<br>"; }
 
                 if (!is_terms) { is_valid_entry = false; validationFailureMsg += "You must accept the terms of use!<br>"; }
             }
@@ -386,7 +361,7 @@ namespace Faysal.Helpers
                 {
                     if (password_confirm != password) { is_valid_entry = false; validationFailureMsg += "הסיסמאות אינן תואמות!<br>"; }
                 }
-              //  if (!is_statement) { is_valid_entry = false; validationFailureMsg += "חובה להסכים להצהרה האישית!<br>"; }
+                //  if (!is_statement) { is_valid_entry = false; validationFailureMsg += "חובה להסכים להצהרה האישית!<br>"; }
                 if (!is_terms) { is_valid_entry = false; validationFailureMsg += "חובה לקבל את תנאי השימוש!<br>"; }
 
             }
@@ -415,7 +390,7 @@ namespace Faysal.Helpers
 
                 if (is_valid_entry)
                 {
-                    try { member_nick=member_name.Split(' ')[0]; } catch { }
+                    try { member_nick = member_name.Split(' ')[0]; } catch { }
                     string wanum_mask = ""; try { wanum_mask = Faysal.MaskString(wanum); } catch { }
                     string email_mask = ""; try { email_mask = Faysal.MaskString(email); } catch { }
                     string tlg_mask = ""; try { tlg_mask = Faysal.MaskString(tlg_nick); } catch { }
@@ -428,11 +403,11 @@ namespace Faysal.Helpers
                     db.Execute("INSERT INTO webpages_Membership (UserId, Password) VALUES (@0, @1)", userId, password);
 
                     sqlSelect = "INSERT INTO users (User_Name, email, wanum,ts,u_id,member_id,last_login,last_online,member_nick,telegram_nick,wanum_mask,email_mask,tlg_mask,full_name,gender,birth_date) VALUES (@0, @1, @2,@3,@4,@5,@6,@7,@8,@9,@10,@11,@12,@13,@14,@15)";
-                    db.Execute(sqlSelect, UserName, email, wanum, local_time, userId, member_id, local_time, local_time, member_nick, tlg_nick, wanum_mask, email_mask, tlg_mask,member_name, gender, birth_date);
+                    db.Execute(sqlSelect, UserName, email, wanum, local_time, userId, member_id, local_time, local_time, member_nick, tlg_nick, wanum_mask, email_mask, tlg_mask, member_name, gender, birth_date);
 
                     sqlSelect = "UPDATE UserPreApprovals SET is_registered=1,register_ts=@0,is_update=1,member_name='',wanum='',email='',telegram_nick='' WHERE serial=@1";
                     db.Execute(sqlSelect, local_time, PreApprovalId);
-                  //  db.Execute("INSERT INTO members (UserName, email, wanum,phone,create_ts,u_id) VALUES (@0, @1, @2,@2,@3,@4)", UserName, email, wanum, local_time, userId);
+                    //  db.Execute("INSERT INTO members (UserName, email, wanum,phone,create_ts,u_id) VALUES (@0, @1, @2,@2,@3,@4)", UserName, email, wanum, local_time, userId);
                     // Optionally login
                     WebSecurity.Login(UserName, password, true);
                     //    AppFunctions.DoLogin(userId);
@@ -961,7 +936,7 @@ namespace Faysal.Helpers
             int u_id = WebSecurity.CurrentUserId;
             string user_name = WebSecurity.CurrentUserName;
             string theHtmlOutput = "";
-            var db = Database.Open("faysal");
+            using var db = Database.Open("faysal");
             string sqlSelect = "";
 
             string sessionId = context.Session.Id;
@@ -1000,6 +975,11 @@ namespace Faysal.Helpers
             int itemCounter = 0;
 
             string disp_address = MaskString(address + " " + city);
+
+            if (address_id > 0 && db.QueryValue<int>(
+                "SELECT COUNT(*) FROM dbo.Addresses WHERE id=@0 AND u_id=@1 AND is_active=1",
+                address_id, u_id) == 0)
+                return "!$! בבקשה לבחור כתובת!<br>";
 
             sqlSelect = "SELECT * FROM cart WHERE u_id=@0 order by ts";
             var cart = db.Query(sqlSelect, u_id);
@@ -1041,11 +1021,13 @@ namespace Faysal.Helpers
                     {
                         sqlSelect = "UPDATE Addresses SET is_default=0 WHERE u_id=@0";
                         db.Execute(sqlSelect, u_id);
+                        AbuUserCache.Invalidate(u_id);
 
 
                         sqlSelect = "INSERT INTO Addresses(address,city,last_active,ts,u_id,address_notes,address_nick,disp_address,is_default) ";
                         sqlSelect += " VALUES (@0,@1,@2,@3,@4,@5,@6,@7,@8)";
                         db.Execute(sqlSelect, address, city, local_time, local_time, u_id, ship_notes, address_nick, disp_address, 1);
+                        AbuUserCache.Invalidate(u_id);
 
                         sqlSelect = "SELECT TOP(1) id FROM addresses WHERE is_default=1 AND u_id=@0 ORDER BY id DESC";
                         var new_address = db.QuerySingle(sqlSelect, u_id);
@@ -1279,6 +1261,7 @@ namespace Faysal.Helpers
 
                 }
                 db.Execute(sqlSelect, masked_value, u_id);
+                AbuUserCache.Invalidate(u_id);
 
                 theHtmlOutput = "המידע עודכן בהצלחה!";
 
@@ -1315,6 +1298,7 @@ namespace Faysal.Helpers
 
             sqlSelect = "UPDATE Addresses SET is_active=0 WHERE id=@0 AND u_id=@1";
             db.Execute(sqlSelect, address_id,u_id);
+            AbuUserCache.Invalidate(u_id);
             theHtmlOutput = "המידע עודכן בהצלחה!" + address_id;
             db.Close();
 
@@ -1363,11 +1347,13 @@ namespace Faysal.Helpers
 
                 sqlSelect = "UPDATE Addresses SET is_default=0 WHERE u_id=@0";
                 db.Execute(sqlSelect, u_id);
+                AbuUserCache.Invalidate(u_id);
 
 
                 sqlSelect = "INSERT INTO Addresses(address,city,last_active,ts,u_id,address_notes,address_nick,disp_address,is_default) ";
                 sqlSelect += " VALUES (@0,@1,@2,@3,@4,@5,@6,@7,@8)";
                 db.Execute(sqlSelect, address, city, local_time, local_time, u_id, ship_notes, address_nick, disp_address, 1);
+                AbuUserCache.Invalidate(u_id);
 
                 theHtmlOutput = "הכתובת נשמרה בהצלחה!";
                 db.Close();

@@ -1,0 +1,26 @@
+@{
+    Layout = null;
+    ViewContext.HttpContext.Response.Headers["Cache-Control"] = "no-store";
+    var language = ViewData["AuthLanguage"] as string ?? "he";
+    var direction = language == "en" ? "ltr" : "rtl";
+}
+<!doctype html>
+<html lang="@language" dir="@direction">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#ffffff" />
+    <meta name="referrer" content="same-origin" />
+    <title>@ViewData["Title"] · אבו פייסל</title>
+    <link rel="stylesheet" href="~/css/abu-auth.css" asp-append-version="true" />
+</head>
+<body class="abuAuth">
+    <main class="authShell">
+        <img class="authLogo" src="~/images/newlogo.png" alt="אבו פייסל" width="164" />
+        <section class="authCard" aria-labelledby="authTitle">
+            @RenderBody()
+        </section>
+    </main>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

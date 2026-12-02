@@ -51,6 +51,9 @@ builder.Services.AddSession(options =>
 
 // Build
 var app = builder.Build();
+bool useSessionCache = app.Configuration.GetValue<bool>("SessionRevocation:Enabled");
+if (useSessionCache && string.IsNullOrWhiteSpace(app.Configuration["SessionRevocation:Secret"]))
+    throw new InvalidOperationException("SessionRevocation:Secret is required when session caching is enabled.");
 
 // Env-specific pipeline
 if (app.Environment.IsDevelopment())
@@ -80,37 +83,85 @@ app.UseSession();
 
 app.UseAuthentication(); // authenticate BEFORE custom middleware & authorization
 
-// Force-logout when SessionVersion changed
+// The admin endpoint authenticates separately and does not initialize a customer session.
+app.MapPost("/AdminSessionChange", (Func<HttpContext, IConfiguration, Task<IResult>>)AbuSessionState.ApplyAdminChange).AllowAnonymous();
+
 app.Use(async (ctx, next) =>
 {
-    try
+    if (ctx.Request.Path.Equals(new PathString("/AdminSessionChange")))
     {
-        var uid = Faysal.Helpers.WebSecurity.CurrentUserId;
-        if (uid > 0)
+        await next();
+        return;
+    }
+
+    int userId = WebSecurity.CurrentUserId;
+    if (userId > 0)
+    {
+        bool accepted;
+        var logger = ctx.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("RevocationMiddleware");
+        try
         {
-            var claimSv = ctx.User.FindFirst("sv")?.Value;
-            int claimVersion = int.TryParse(claimSv, out var v) ? v : -1;
-
-            var db = Faysal.Helpers.Database.Open("faysal"); // use faysal for this app
-            var row = db.QuerySingleOrDefault("SELECT SessionVersion FROM UserProfile WHERE UserId=@0", uid);
-            int dbVersion = (int)(row?.SessionVersion ?? 0);
-
-            if (claimVersion != dbVersion)
+            var claim = ctx.User.FindFirst("sv")?.Value;
+            int claimVersion = int.TryParse(claim, out int parsed) ? parsed : -1;
+            if (useSessionCache)
             {
-                await ctx.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-                ctx.Response.Redirect("/Login?reason=revoked");
-                return;
+                var path = ctx.Request.Path;
+                bool recordActivity = !path.StartsWithSegments("/CatalogImage")
+                    && !path.StartsWithSegments("/pImgView")
+                    && !path.StartsWithSegments("/MixOptImgView")
+                    && !path.StartsWithSegments("/Scripts/UserMonitor");
+                accepted = AbuSessionState.Accept(userId, claimVersion, logger, recordActivity);
+            }
+            else
+            {
+                using var db = Database.Open("faysal");
+                var version = db.QuerySingleOrDefault<int?>(
+                    "SELECT SessionVersion FROM dbo.UserProfile WHERE UserId=@0", userId);
+                accepted = claimVersion == (version ?? 0);
             }
         }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Could not validate the session for user {UserId}.", userId);
+            if (useSessionCache)
+            {
+                ctx.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                return;
+            }
+            accepted = true;
+        }
+
+        if (!accepted)
+        {
+            string path = ctx.Request.Path.Value ?? "";
+            // A background image or legacy heartbeat should not consume the revoked cookie
+            // before the next storefront interaction can navigate the browser to Login.
+            if (path.Equals("/CatalogImage", StringComparison.OrdinalIgnoreCase)
+                || path.Equals("/pImgView", StringComparison.OrdinalIgnoreCase)
+                || path.Equals("/MixOptImgView", StringComparison.OrdinalIgnoreCase)
+                || path.Equals("/Scripts/UserMonitor", StringComparison.OrdinalIgnoreCase))
+            {
+                ctx.Response.Headers["Cache-Control"] = "no-store";
+                ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                return;
+            }
+
+            await ctx.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            ctx.User = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity());
+            ctx.Session.Clear();
+            string loginUrl = ctx.Request.PathBase.Add(new PathString("/Login")).Value + "?reason=revoked";
+            ctx.Response.Headers["Cache-Control"] = "no-store";
+            if (string.Equals(ctx.Request.Headers["X-Requested-With"].ToString(), "XMLHttpRequest", StringComparison.OrdinalIgnoreCase))
+            {
+                ctx.Response.Headers["X-Abu-Login"] = loginUrl;
+                ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            }
+            else
+                ctx.Response.Redirect(loginUrl);
+            return;
+        }
     }
-    catch (Exception ex)
-    {
-        var logger = ctx.RequestServices.GetRequiredService<ILoggerFactory>()
-                        .CreateLogger("RevocationMiddleware");
-        logger.LogError(ex, "Revocation check failed; continuing without enforcement.");
-        // continue
-    }
-    if (!SessionBootstrapper.IsInitialized(ctx))           // or allow anon cart/session
+    if (WebSecurity.CurrentUserId > 0 && !SessionBootstrapper.IsInitialized(ctx))
     {
         await SessionBootstrapper.InitializeAsync(ctx);
     }

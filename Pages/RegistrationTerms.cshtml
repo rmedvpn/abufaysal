@@ -1,0 +1,9 @@
+@page
+@{
+    Layout = "~/Pages/Shared/Layouts/_Auth.cshtml";
+    ViewData["Title"] = "תנאי השימוש";
+}
+<h1 id="authTitle">תנאי השימוש</h1>
+<div class="authTerms">
+    @await Html.PartialAsync("Shared/Partials/_RegStatementHeb")
+</div>

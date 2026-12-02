@@ -75,11 +75,14 @@
 
     var errMsg = "";
 
-    if (address_id == "")
+    bool validAddressId = int.TryParse(address_id, out int addressId);
+    var savedAddress = addressId > 0 ? AbuUserCache.GetCurrent().FindAddress(addressId) : null;
+
+    if (!validAddressId || (addressId != -1 && savedAddress == null))
     {
         errMsg = errMsg + " בבקשה לבחור כתובת!<br>";
     }
-    if (address_id == "-1")
+    if (addressId == -1)
     {
         if (address == "")
         {
@@ -116,18 +119,9 @@
 
     if (string.IsNullOrEmpty(errMsg))
     {
-        string disp_address = "";
-        string saved_address_nick = "";
-        int address_id_int = Convert.ToInt32(address_id);
-        if (address_id_int > 0)
-        {
-            var db = Database.Open("faysal");
-            var sqlSelect = "SELECT address_nick,disp_address FROM addresses WHERE id=@0";
-            var savedAddress = db.QuerySingle(sqlSelect, address_id);
-            try { disp_address =  savedAddress.disp_address; } catch { }
-            try { saved_address_nick = savedAddress.address_nick ; } catch { }
-        }
-        
+        string disp_address = savedAddress?.DisplayAddress ?? "";
+        string saved_address_nick = savedAddress?.Nickname ?? "";
+
         <section class="@(isCartCheckoutReview ? "abuCartPage abuOrderReview" : "wel_sec")" data-order-view="@(isCartCheckoutReview ? "review" : null)" dir="rtl">
             <div class="@(isCartCheckoutReview ? "abuCartInner" : "container")">
                 @if (isCartCheckoutReview)

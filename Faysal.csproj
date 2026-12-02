@@ -4,7 +4,8 @@
 		<RootNamespace>Faysal</RootNamespace>
 		<AssemblyName>Faysal</AssemblyName>
 		<!-- optional -->
-	</PropertyGroup>
+	  <UserSecretsId>436d8f52-76f5-4b24-872f-3bef7f127dcc</UserSecretsId>
+  </PropertyGroup>
 
 	<PropertyGroup>
 		<TargetFramework>net6.0</TargetFramework>

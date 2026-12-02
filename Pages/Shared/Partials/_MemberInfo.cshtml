@@ -15,13 +15,15 @@
 
     using var db = Database.Open("faysal");
     var orders = db.Query("SELECT TOP(5) order_id,ts,order_status,grand_total FROM ordertracking WHERE u_id=@0 ORDER BY ts DESC", userId);
-    var addresses = db.Query("SELECT id,address_nick,address_notes,disp_address FROM Addresses WHERE is_active=1 AND u_id=@0 ORDER BY last_active DESC", userId);
-    var user = db.QuerySingle("SELECT wanum_mask,email_mask,tlg_mask FROM USERS WHERE u_id=@0", userId);
+    var customer = AbuUserCache.GetCurrent();
+    nickname = customer.Profile?.MemberNick ?? nickname;
+    var addresses = customer.Addresses.OrderByDescending(address => address.LastActive).ToList();
+    var user = customer.Profile;
     var contacts = new[]
     {
-        (Label: "כתובת מייל", Code: "EMAIL", InputMode: "email", Mask: Convert.ToString((object?)user?.email_mask)),
-        (Label: "ווטסאפ", Code: "WANUM", InputMode: "tel", Mask: Convert.ToString((object?)user?.wanum_mask)),
-        (Label: "טלגרם", Code: "TLG", InputMode: "text", Mask: Convert.ToString((object?)user?.tlg_mask))
+        (Label: "כתובת מייל", Code: "EMAIL", InputMode: "email", Mask: user?.EmailMask),
+        (Label: "ווטסאפ", Code: "WANUM", InputMode: "tel", Mask: user?.WanumMask),
+        (Label: "טלגרם", Code: "TLG", InputMode: "text", Mask: user?.TelegramMask)
     };
 }
 
@@ -288,14 +290,14 @@
                 {
                     <div class="abuMemberRow">
                         <span class="abuMemberRowText">
-                            <strong>@address.address_nick</strong>
-                            <bdi class="abuMemberMuted">@address.disp_address</bdi>
-                            @if (!string.IsNullOrWhiteSpace(Convert.ToString((object?)address.address_notes)))
+                            <strong>@address.Nickname</strong>
+                            <bdi class="abuMemberMuted">@address.DisplayAddress</bdi>
+                            @if (!string.IsNullOrWhiteSpace(Convert.ToString((object?)address.Notes)))
                             {
-                                <span class="abuMemberMuted">@address.address_notes</span>
+                                <span class="abuMemberMuted">@address.Notes</span>
                             }
                         </span>
-                        <button type="button" class="abuMemberChip" data-address-id="@address.id" onclick="AjaxActions('DeleteAddress', this.dataset.addressId, 'MainLoader', this.dataset.addressId);">הסרה</button>
+                        <button type="button" class="abuMemberChip" data-address-id="@address.Id" onclick="AjaxActions('DeleteAddress', this.dataset.addressId, 'MainLoader', this.dataset.addressId);">הסרה</button>
                     </div>
                 }
                 <details>

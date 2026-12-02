@@ -1,0 +1,12 @@
+@model IEnumerable<string>
+@if (Model.Any())
+{
+    <div class="authAlert authAlert--error" role="alert">
+        <ul>
+            @foreach (var message in Model)
+            {
+                <li>@message</li>
+            }
+        </ul>
+    </div>
+}

@@ -37,24 +37,11 @@
     string SavedAddressDisplayState = "none;";
     bool is_saved_address = false;
 
-    string wanum = "";
-    string member_nick = "";
-
-    sqlSelect = "SELECT member_nick,wanum_mask FROM users WHERE u_id=@0";
-    var user = db.QuerySingle(sqlSelect, u_id);
-
-    if (user != null)
-    {
-        wanum = user.wanum_mask;
-        member_nick = user.member_nick;
-    }
-
-
-
-
-    sqlSelect = "SELECT * FROM Addresses WHERE is_active=1 AND u_id=@0 ORDER BY is_default DESC";
-    var MemberAddresses = db.Query(sqlSelect, u_id);
-    if (MemberAddresses.Count() > 0) { is_saved_address = true; }
+    var customer = AbuUserCache.GetCurrent();
+    string wanum = customer.Profile?.WanumMask ?? "";
+    string member_nick = customer.Profile?.MemberNick ?? "";
+    var MemberAddresses = customer.Addresses.OrderByDescending(address => address.IsDefault).ToList();
+    if (MemberAddresses.Count > 0) { is_saved_address = true; }
 
     db.Close();
 }
@@ -145,7 +132,7 @@
                                             AddressCount++;
                                             if (AddressCount == 1)
                                             {
-                                                FirstAddressId = item.id;
+                                                FirstAddressId = item.Id;
                                                 NewAddressDisplayState = "none;";
                                                 SavedAddressDisplayState = "block;";
                                                 break;
@@ -163,7 +150,7 @@
 
                                                     @foreach (var item in MemberAddresses)
                                                     {
-                                                        <option value="@item.id" selected="@(item.id == FirstAddressId ? "selected" : null)">@item.address_nick - @item.disp_address</option>
+                                                        <option value="@item.Id" selected="@(item.Id == FirstAddressId ? "selected" : null)">@item.Nickname - @item.DisplayAddress</option>
                                                     }
                                                 </select>
 

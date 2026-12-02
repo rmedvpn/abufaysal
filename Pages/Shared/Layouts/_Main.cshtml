@@ -182,11 +182,15 @@
         controller.init();
         InitSiteBars();
     </script>
-    <script>
-        setInterval(UserTrack, 10000);
-        console.log("..");
 
-    </script>
+    @if (!Microsoft.Extensions.Configuration.ConfigurationBinder.GetValue<bool>(
+       (IConfiguration)HttpContextAccessor.HttpContext!.RequestServices.GetService(typeof(IConfiguration))!, "SessionRevocation:Enabled"))
+    {
+        <script>
+                setInterval(UserTrack, 10000);
+        </script>
+    }
+
 
 
 
