@@ -3,7 +3,6 @@
 @inject IHttpContextAccessor HttpContextAccessor
 
 @{
-    if (!WebSecurity.IsAuthenticated) { Response.Redirect("/Login"); }
     string username = WebSecurity.CurrentUserName;
 
     Layout = "~/Pages/Shared/Layouts/_Main.cshtml";

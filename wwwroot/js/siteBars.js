@@ -129,6 +129,16 @@ let activeCartItems = null;
 let checkoutDraftCart = null;
 
 function OpenCartCheckout(cart) {
+    const topBar = document.getElementById("SiteTopBar");
+    if (topBar.dataset.signedIn !== "true") {
+        const login = new URL(topBar.dataset.loginUrl, location.href);
+        const home = new URL(topBar.dataset.homeUrl, location.href);
+        home.searchParams.set("checkout", "1");
+        login.searchParams.set("ReturnUrl", home.pathname + home.search);
+        location.assign(login);
+        return;
+    }
+
     const sidebar = "CheckoutSb";
     const content = document.getElementById(sidebar + "Content");
     if (SiteSidebarRequests.has(sidebar)) return;
@@ -336,6 +346,16 @@ function UpdateSiteBottomBar(sidebar) {
     reset.hidden = !canReset;
     reset.onclick = canReset ? () => AjaxActions("ClearCart", "", "MainLoader", "") : null;
 
+    if (cart) {
+        const home = document.getElementById("AbuHomeScreen");
+        if (home?.dataset.checkoutResume) {
+            const resume = home.dataset.checkoutResume;
+            delete home.dataset.checkoutResume;
+            if (resume === "delivery" && hasCartItems)
+                queueMicrotask(() => OpenCartCheckout(cart));
+        }
+    }
+
     if (cart && hasCartItems) {
         label.textContent = "להשלמת ההזמנה ←";
         action.onclick = () => OpenCartCheckout(cart);
@@ -433,6 +453,7 @@ async function OpenCatalogBundle(trigger, showDetails = false) {
             signal: picker.request.signal,
             headers: { "X-Requested-With": "XMLHttpRequest" }
         });
+        if (FollowAbuLogin(response.status, response.headers.get("X-Abu-Login"))) return;
         if (!response.ok) throw new Error("Bundle could not load.");
         const html = await response.text();
         if (catalogBundlePicker !== picker) return;
@@ -783,6 +804,7 @@ async function SubmitCatalogBarItem(form) {
             body: data,
             headers: { "X-Requested-With": "XMLHttpRequest", Accept: "application/json" }
         });
+        if (FollowAbuLogin(response.status, response.headers.get("X-Abu-Login"))) return;
         if (!response.ok) throw new Error("Catalog add failed.");
 
         const result = (await response.text()).trim();
@@ -955,6 +977,7 @@ async function RequestBuilderQuote(builder) {
         });
         const html = await response.text();
         if (BuilderQuoteRequests.get(builder) !== request || !builder.isConnected) return;
+        if (FollowAbuLogin(response.status, response.headers.get("X-Abu-Login"))) return;
         if (!response.ok) throw new Error("Could not calculate price.");
 
         const fragment = document.createElement("template");
@@ -998,6 +1021,13 @@ function UpdateSiteBarsVisibility() {
 }
 
 function InitSiteBars() {
+    const home = document.getElementById("AbuHomeScreen");
+    if (home?.dataset.checkoutResume) {
+        const url = new URL(location.href);
+        url.searchParams.delete("checkout");
+        history.replaceState(history.state, "", url);
+        setTimeout(() => sbload("StorefrontSb", "Scripts/AjaxHandler?theAction=Cart"), 0);
+    }
     const member = document.getElementById("SiteBottomBarMember");
     const faq = document.getElementById("SiteBottomBarFaq");
     const topBar = document.getElementById("SiteTopBar");

@@ -25,8 +25,8 @@
     var db = Database.Open("faysal");
     var sqlSelect = "";
 
-    sqlSelect = "SELECT count(serial) as the_cnt FROM cart WHERE session_id=@0";
-    var cart = db.QuerySingle(sqlSelect, sessionId);
+    sqlSelect = "SELECT count(serial) as the_cnt FROM cart WHERE u_id=@0";
+    var cart = db.QuerySingle(sqlSelect, u_id);
     int items_cnt = 0;try { items_cnt = cart.the_cnt; } catch { }
 
 

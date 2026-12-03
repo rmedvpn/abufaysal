@@ -1,4 +1,4 @@
-﻿using Dapper;
+using Dapper;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using System;
@@ -222,6 +222,8 @@ namespace Faysal.Helpers
 
             return true;
         }
+
+        internal static HttpContext? GetHttpContext() => _httpContextAccessor?.HttpContext;
 
         public static string GetAppProperty(string property)
         {

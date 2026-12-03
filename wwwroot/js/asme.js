@@ -139,6 +139,7 @@ function AjaxActions(field, value, loader_element, param1, param2, param3, param
 
     var xmlhttp = new XMLHttpRequest();
     xmlhttp.onreadystatechange = function () {
+        if (this.readyState === 4 && FollowAbuLogin(this.status, this.getResponseHeader("X-Abu-Login"))) return;
         if (this.readyState === 4 && customBuilder) {
             delete customBuilder.dataset.addingToCart;
             if (this.status !== 200) {
@@ -460,6 +461,7 @@ function AjaxUpdate(theAction, return_container, loaderElement, param1, param2, 
         });
     }
     xmlhttp.onreadystatechange = function () {
+        if (this.readyState === 4 && FollowAbuLogin(this.status, this.getResponseHeader("X-Abu-Login"))) return;
         if (this.readyState == 4 && this.status == 200) {
 
 

@@ -9,7 +9,7 @@ internal static class AbuCartWrites
     internal static string Add(HttpContext context, AbuCartPricing.Quote quote, int packages, int color, decimal? catalogPrice = null, string? catalogTitle = null, string? catalogJson = null)
     {
         var now = AppFunctions.LocalTime();
-        return Write(context, AddSql, now, WebSecurity.CurrentUserId, context.Session.Id,
+        return Write(context, AddSql, now, AbuGuestCart.Owner(context, create: true), context.Session.Id,
             packages, quote.Units, catalogTitle ?? quote.Quantity.title, quote.Quantity.labor_cost,
             quote.Quantity.multiplier, quote.LaborCharge, quote.Strain.title, quote.Strain.gram_cost,
             quote.Strain.multiplier, quote.StrainCharge, quote.Paper.title, quote.Paper.gram_in_unit,
@@ -23,18 +23,23 @@ internal static class AbuCartWrites
 
     internal static string AddCatalog(HttpContext context, string title, string description, decimal price, string json)
     {
-        return Write(context, AddCatalogSql, AppFunctions.LocalTime(), WebSecurity.CurrentUserId,
+        return Write(context, AddCatalogSql, AppFunctions.LocalTime(), AbuGuestCart.Owner(context, create: true),
             context.Session.Id, title, description, price, json);
     }
 
     private static string Write(HttpContext context, string sql, params object?[] args)
     {
-        int userId = WebSecurity.CurrentUserId;
+        int userId = (int)args[1]!;
+        if (userId == 0)
+            return "!$!נא להתחבר כדי להוסיף פריטים לסל.";
         lock (AbuCartCache.Gate(userId))
         {
             AbuCartCache.Invalidate(userId);
             using var db = Database.Open("faysal");
             var summary = db.QuerySingle(sql, args);
+
+            if (summary == null)
+                return "!$!הסל כבר הועבר לחשבון. נא לרענן את הדף.";
 
             int count = (int)summary.item_count;
             decimal total = (decimal)summary.order_total;
@@ -55,6 +60,14 @@ internal static class AbuCartWrites
         SET XACT_ABORT ON;
         BEGIN TRY
             BEGIN TRANSACTION;
+
+            IF @1 < 0 AND NOT EXISTS (
+                SELECT 1 FROM dbo.GuestCartOwners WITH (UPDLOCK, HOLDLOCK)
+                WHERE owner_id = @1 AND claimed = 0)
+            BEGIN
+                COMMIT TRANSACTION;
+                RETURN;
+            END;
 
             DECLARE @cartId int;
 

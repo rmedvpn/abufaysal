@@ -161,6 +161,15 @@ app.Use(async (ctx, next) =>
             return;
         }
     }
+    if (WebSecurity.CurrentUserId <= 0 && !await AbuGuestCart.AuthorizeAnonymousAsync(ctx))
+        return;
+
+    if (WebSecurity.CurrentUserId > 0 && ctx.GetRouteValue("page") is string page &&
+        page.Equals("/Index", StringComparison.OrdinalIgnoreCase))
+    {
+        AbuGuestCart.MergeAfterLogin(ctx, WebSecurity.CurrentUserId);
+    }
+
     if (WebSecurity.CurrentUserId > 0 && !SessionBootstrapper.IsInitialized(ctx))
     {
         await SessionBootstrapper.InitializeAsync(ctx);

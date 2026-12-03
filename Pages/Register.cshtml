@@ -1,9 +1,12 @@
 @page
 @{
+    Response.Headers["Referrer-Policy"] = "no-referrer";
     Layout = "~/Pages/Shared/Layouts/_Auth.cshtml";
     ViewData["Title"] = "הרשמה";
     var errors = new List<string>();
 
+    string prefilledCode = Request.Query["pc"].ToString().Trim().ToUpperInvariant();
+    if (prefilledCode.Length != 6 || !System.Text.RegularExpressions.Regex.IsMatch(prefilledCode, "^[A-Z0-9]{6}$")) { prefilledCode = ""; }
     if (HttpMethods.IsPost(Request.Method))
     {
         HttpContext.Session.Remove("AbuApprovedSignupCode");
@@ -24,7 +27,7 @@
 @await Html.PartialAsync("Shared/Partials/_AuthErrors", errors)
 
 <form method="post" asp-antiforgery="true" class="authForm">
-    <label class="authField"><span>קוד הרשמה</span><input name="pa_code" maxlength="6" autocomplete="one-time-code" dir="ltr" required /></label>
+    <label class="authField"><span>קוד הרשמה</span><input name="pa_code" value="@prefilledCode" maxlength="6" autocomplete="one-time-code" dir="ltr" required /></label>
     <button class="authButton" type="submit">המשך להרשמה</button>
 </form>
 <div class="authActions">

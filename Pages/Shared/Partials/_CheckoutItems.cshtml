@@ -49,7 +49,8 @@
     }
     else
     {
-        cart = db.Query("SELECT * FROM cart WHERE u_id=@0 order by ts", u_id);
+        int owner = AbuGuestCart.Owner(context);
+        cart = owner == 0 ? new List<dynamic>() : db.Query("SELECT * FROM cart WHERE u_id=@0 order by ts", owner);
     }
     
 
@@ -75,8 +76,8 @@
         is_actions = true;
     }
 
-    var Default_Free_Shipping_Marker = context.Session.GetString("Default_Free_Shipping_Marker") ?? "0";
-    var Default_Shipping_Charge = context.Session.GetString("Default_Shipping_Charge") ?? "0";
+    var Default_Free_Shipping_Marker = context.Session.GetString("Default_Free_Shipping_Marker") ?? AppFunctions.GetAppProperty("FreeShippingMarker");
+    var Default_Shipping_Charge = context.Session.GetString("Default_Shipping_Charge") ?? AppFunctions.GetAppProperty("DefaultShippingCharge");
 
     try { shipping_charge = Convert.ToDecimal(Default_Shipping_Charge); } catch { }
     try { free_shipping_marker = Convert.ToDecimal(Default_Free_Shipping_Marker); } catch { }

@@ -58,9 +58,6 @@ public static class AbuCatalogCart
 
     public static string Add(HttpContext context)
     {
-        if (WebSecurity.CurrentUserId <= 0)
-            return "!$!נא להתחבר כדי להוסיף מוצר או חבילה לסל.";
-
         var form = context.Request.Form;
         if (!int.TryParse(form["catalogId"], out int id) || id <= 0)
             return "!$!הפריט אינו זמין.";

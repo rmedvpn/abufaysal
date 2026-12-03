@@ -645,7 +645,8 @@ namespace Faysal.Helpers
 
         public static void CartReCalculate(HttpContext context,int cart_id = 0)
         {
-            int userId = WebSecurity.CurrentUserId;
+            int userId = AbuGuestCart.Owner(context);
+            if (userId == 0) return;
             lock (AbuCartCache.Gate(userId))
             {
                 AbuCartCache.Invalidate(userId);
@@ -658,7 +659,7 @@ namespace Faysal.Helpers
             var Request = context.Request;
             var culture = new System.Globalization.CultureInfo("he-IL");
 
-            int u_id = WebSecurity.CurrentUserId;
+            int u_id = AbuGuestCart.Owner(context);
             DateTime local_time = AppFunctions.LocalTime();
 
             var db = Database.Open("faysal");
@@ -666,18 +667,19 @@ namespace Faysal.Helpers
             dynamic cart = null;
             if (cart_id > 0)
             {
-                sqlSelect = "SELECT u_id FROM CartSettings WHERE id=@0";
-                cart = db.QuerySingle(sqlSelect, cart_id);
+                sqlSelect = "SELECT u_id FROM CartSettings WHERE id=@0 AND u_id=@1";
+                cart = db.QuerySingle(sqlSelect, cart_id, u_id);
+                if (cart == null) return;
                 try { u_id = cart.u_id; } catch { }
             }
             else
             {
-                sqlSelect = "SELECT id FROM CartSettings WHERE u_id=@0";
+                sqlSelect = "SELECT TOP (1) id FROM CartSettings WHERE u_id=@0 ORDER BY id DESC";
                 cart = db.QuerySingle(sqlSelect, u_id);
                 try { cart_id = cart.id; } catch { }
             }
-            sqlSelect = "SELECT * FROM cart WHERE cart_id=@0 order by ts";
-            cart = db.Query(sqlSelect, cart_id);
+            sqlSelect = "SELECT * FROM cart WHERE cart_id=@0 AND u_id=@1 order by ts";
+            cart = db.Query(sqlSelect, cart_id, u_id);
 
             db.Close();
 
@@ -786,7 +788,8 @@ namespace Faysal.Helpers
 
         public static string CartAction(HttpContext context)
         {
-            int userId = WebSecurity.CurrentUserId;
+            int userId = AbuGuestCart.Owner(context);
+            if (userId == 0) return "!!!";
             lock (AbuCartCache.Gate(userId))
             {
                 AbuCartCache.Invalidate(userId);
@@ -798,7 +801,7 @@ namespace Faysal.Helpers
         {
             System.Globalization.CultureInfo culture = new System.Globalization.CultureInfo("he-IL");
             string sessionId = context.Session.Id;
-            int u_id = WebSecurity.CurrentUserId;
+            int u_id = AbuGuestCart.Owner(context);
             int item_serial = 0; try { item_serial = Convert.ToInt32(Param(context, "param1")); } catch { }
             string theValue = Param(context, "value");
             DateTime local_time = AppFunctions.LocalTime();
@@ -815,7 +818,7 @@ namespace Faysal.Helpers
                     sqlSelect = "UPDATE cart SET quanOfPackages=quanOfPackages+1 WHERE serial=@0 AND u_id=@1";
                     break;
                 case "SUBONE":
-                    sqlSelect = "UPDATE cart SET quanOfPackages=quanOfPackages-1 WHERE serial=@0 AND u_id=@1";
+                    sqlSelect = "UPDATE cart SET quanOfPackages=quanOfPackages-1 WHERE serial=@0 AND u_id=@1 AND quanOfPackages>1";
                     break;
             }
 
@@ -835,7 +838,8 @@ namespace Faysal.Helpers
 
         public static string ClearCart(HttpContext context)
         {
-            int userId = WebSecurity.CurrentUserId;
+            int userId = AbuGuestCart.Owner(context);
+            if (userId == 0) return "!!!";
             lock (AbuCartCache.Gate(userId))
             {
                 AbuCartCache.Invalidate(userId);
@@ -847,7 +851,7 @@ namespace Faysal.Helpers
         {
             System.Globalization.CultureInfo culture = new System.Globalization.CultureInfo("he-IL");
             
-            int u_id = WebSecurity.CurrentUserId;
+            int u_id = AbuGuestCart.Owner(context);
             DateTime local_time = AppFunctions.LocalTime();
             string theHtmlOutput = "";
             var db = Database.Open("faysal");
@@ -861,6 +865,8 @@ namespace Faysal.Helpers
 
         public static string ReviewOrder(HttpContext context)
         {
+            if (WebSecurity.CurrentUserId <= 0) return "!$!יש להתחבר להשלמת ההזמנה.";
+
             CultureInfo culture = new CultureInfo("he-IL");
             DateTime local_time = AppFunctions.LocalTime();
             string theHtmlOutput = "";
@@ -881,8 +887,8 @@ namespace Faysal.Helpers
             if (string.IsNullOrWhiteSpace(address)) { theHtmlOutput += "חובה להזין כתובת למשלוח!<br>"; }
             if (string.IsNullOrWhiteSpace(city)) { theHtmlOutput += "חובה להזין עיר למשלוח!<br>"; }
 
-            sqlSelect = "SELECT * FROM cart WHERE session_id=@0 order by ts";
-            var cart = db.Query(sqlSelect, sessionId);
+            sqlSelect = "SELECT TOP (1) serial FROM cart WHERE u_id=@0";
+            var cart = db.QuerySingle(sqlSelect, WebSecurity.CurrentUserId);
             if (cart == null) { theHtmlOutput += "לא קיימים פריטים בהזמנה!<br>"; }
 
             db.Close();
@@ -895,6 +901,7 @@ namespace Faysal.Helpers
 
         public static string PlaceOrder(HttpContext context)
         {
+            if (WebSecurity.CurrentUserId <= 0) return "!$!יש להתחבר להשלמת ההזמנה.";
             int userId = WebSecurity.CurrentUserId;
             lock (AbuCartCache.Gate(userId))
             {

@@ -1,11 +1,11 @@
-﻿@using System
+@using System
 @using System.Collections.Generic
 @using System.Text.Json
 @using Faysal.Helpers
 
 @{
     Layout = null;
-    var cart = WebSecurity.CurrentUserId > 0 ? AbuCartCache.Get() : new AbuCartCache.Summary(0, 0);
+    var cart = AbuCartCache.Get();
     var catalogCartUrl = Url.Page("/CatalogCart");
     var hebrewCulture = System.Globalization.CultureInfo.GetCultureInfo("he-IL");
 

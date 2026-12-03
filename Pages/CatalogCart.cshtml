@@ -23,7 +23,7 @@
 
     if (result == "OK")
     {
-        var cart = WebSecurity.CurrentUserId > 0 ? AbuCartCache.Get() : new AbuCartCache.Summary(0, 0);
+        var cart = AbuCartCache.Get();
         var invariant = System.Globalization.CultureInfo.InvariantCulture;
         context.Response.Headers["X-Abu-Cart-Count"] = cart.ItemCount.ToString(invariant);
         context.Response.Headers["X-Abu-Cart-Total"] = cart.OrderTotal.ToString(invariant);

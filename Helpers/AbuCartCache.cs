@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using System.Text.Json;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.AspNetCore.Http;
 
 namespace Faysal.Helpers;
 
@@ -53,7 +54,10 @@ public static class AbuCartCache
 
     public static Summary Get()
     {
-        int userId = WebSecurity.CurrentUserId;
+        var context = AppFunctions.GetHttpContext();
+        int userId = context == null ? WebSecurity.CurrentUserId : AbuGuestCart.Owner(context);
+        if (userId == 0)
+            return new Summary(0, 0);
 
         lock (Gate(userId))
         {

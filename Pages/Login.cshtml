@@ -47,8 +47,11 @@
     <label class="authCheck"><input type="checkbox" name="rememberMe" checked="@rememberMe" /> לזכור אותי</label>
     <button class="authButton" type="submit">התחברות</button>
 </form>
-<nav class="authLinks" aria-label="אפשרויות חשבון">
+<nav class="authLinks" aria-label="אפשרויות חשבון" style="align-items: center;">
     <a href="~/Register">הרשמה</a>
     <a href="~/ForgotPassword">שכחתי סיסמה</a>
-    <a href="~/">חזרה לחנות</a>
+@if (global::Faysal.Helpers.AbuGuestCart.IsAllowed(ViewContext.HttpContext))
+    {
+        <a href="~/" class="authButton authButton--secondary" style="width: auto; min-height: 2.75rem; margin-inline-start: auto; white-space: nowrap;">כניסה כאורח.ת</a>
+    }
 </nav>

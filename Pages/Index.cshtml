@@ -1,12 +1,15 @@
 @page
 @using Microsoft.AspNetCore.Http
+@using Faysal.Helpers
 @inject IHttpContextAccessor HttpContextAccessor
 
 @{
-    if (!WebSecurity.IsAuthenticated) { Response.Redirect("/Login"); }
     string username = WebSecurity.CurrentUserName;
     int u_id = WebSecurity.CurrentUserId;
-    string member_nick = AbuUserCache.GetCurrent().Profile?.MemberNick ?? username;
+    string member_nick = u_id > 0 ? AbuUserCache.GetCurrent().Profile?.MemberNick ?? username : "";
+    bool resumeCheckout = u_id > 0 && Request.Query["checkout"] == "1";
+    bool reviewCombinedCart = resumeCheckout && HttpContextAccessor.HttpContext!.Session.GetInt32(AbuGuestCart.MergeReviewKey) == 1;
+    if (resumeCheckout) HttpContextAccessor.HttpContext!.Session.Remove(AbuGuestCart.MergeReviewKey);
     Layout = "~/Pages/Shared/Layouts/_Main.cshtml";
 
     HttpContextAccessor.HttpContext!.Session.SetString("lang", "he");
@@ -16,7 +19,7 @@
 
 <input type="hidden" name="starterpage" id="starter_page" value="go_to" />
 
-<section id="AbuHomeScreen" class="abuHome" dir="rtl">
+<section id="AbuHomeScreen" data-checkout-resume="@(resumeCheckout ? (reviewCombinedCart ? "cart" : "delivery") : "")" class="abuHome" dir="rtl">
     <header class="abuHomeGreeting">
         @if (u_id > 0)
         {

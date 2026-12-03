@@ -310,6 +310,14 @@ function CancelSiteSidebarRequest(sidebar) {
     if (typeof UpdateSiteBarsVisibility === "function") UpdateSiteBarsVisibility();
 }
 
+function FollowAbuLogin(status, loginUrl) {
+    if (status !== 401 || !loginUrl) return false;
+    const target = new URL(loginUrl, location.href);
+    if (target.origin !== location.origin) return false;
+    location.assign(target.href);
+    return true;
+}
+
 function sbload(sideBar, url, loader_element, form_name, open_after_load) {
     const content = document.getElementById(sideBar + "Content");
     if (!content) return;
@@ -340,6 +348,7 @@ function sbload(sideBar, url, loader_element, form_name, open_after_load) {
         if (open_after_load ? active !== origin : active !== sideBar && currentlyOpenSidebar !== sideBar)
             return;
 
+        if (FollowAbuLogin(xhr.status, xhr.getResponseHeader("X-Abu-Login"))) return;
         if (xhr.status !== 200) {
             Notify("לא ניתן לטעון את העמוד. נא לנסות שוב.", 3);
             return;
