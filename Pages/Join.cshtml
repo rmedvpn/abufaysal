@@ -15,7 +15,7 @@
             return;
         }
 
-        errors.AddRange(result.Substring(3).Split(new[] { "<br>" }, StringSplitOptions.RemoveEmptyEntries));
+        errors.AddRange(result.Substring(3).Replace("<br>", "\n", StringComparison.OrdinalIgnoreCase).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
     }
 
     var sources = new (string Value, string Label)[] {
@@ -26,12 +26,58 @@
 
 <h1 id="authTitle">בקשת הצטרפות</h1>
 <p>מלאו את הפרטים כדי שנוכל לבדוק את הבקשה וליצור איתכם קשר.</p>
-@await Html.PartialAsync("Shared/Partials/_AuthErrors", errors)
 
-<form method="post" asp-antiforgery="true" class="authForm">
-    <label class="authField"><span>שם מלא</span><input name="prospect_name" value="@Value("prospect_name")" autocomplete="name" required /></label>
-    <label class="authField"><span>עיר מגורים</span><input name="city" value="@Value("city")" autocomplete="address-level2" required /></label>
-    <label class="authField"><span>אני</span>
+<style>
+    .joinForm .joinLabelRow, .joinForm .joinBirthLabel {
+        display: flex;
+        align-items: baseline;
+        gap: .4rem;
+        flex-wrap: wrap;
+    }
+    .joinForm .joinLabelRow { justify-content: space-between; font-weight: 700; }
+    .joinForm .joinRequired { color: #8b2924; }
+    .joinForm .joinAgeNote { color: var(--auth-muted); font-weight: 400; }
+    .joinForm .joinHelpButton {
+        background: transparent;
+        border: 0;
+        border-radius: .5rem;
+        padding: .25rem .5rem;
+        min-width: 2.75rem;
+        min-height: 2.75rem;
+        margin-block: -.5rem;
+        font: inherit;
+        cursor: pointer;
+    }
+    .joinForm .joinHelpNote {
+        padding: .5rem .7rem;
+        border-radius: .5rem;
+        margin-inline: .5rem;
+        background: var(--auth-soft);
+        color: var(--auth-ink);
+    }
+</style>
+
+<form method="post" asp-antiforgery="true" novalidate class="authForm joinForm">
+    <label class="authField"><span>שם מלא <span class="joinRequired" aria-hidden="true">*</span></span><input name="prospect_name" value="@Value("prospect_name")" autocomplete="name" required /></label>
+    <div class="authField">
+        <div class="joinLabelRow">
+            <label for="join-email">כתובת מייל <span class="joinRequired" aria-hidden="true">*</span></label>
+            <button type="button" class="joinHelpButton" aria-label="מידע על כתובת מייל" aria-expanded="false" aria-controls="join-email-help"><span aria-hidden="true">💡</span></button>
+        </div>
+        <small class="joinHelpNote" id="join-email-help" hidden>לאחר אישור בקשת ההצטרפות נשלח לכתובת הזו את קוד ההרשמה שלך.</small>
+        <input type="email" name="email" id="join-email" aria-describedby="join-email-help" value="@Value("email")" autocomplete="email" dir="ltr" required />
+    </div>
+    <div class="authField">
+        <div class="joinLabelRow">
+            <label for="join-wanum">מספר ווטסאפ <span class="joinRequired" aria-hidden="true">*</span></label>
+            <button type="button" class="joinHelpButton" aria-label="מידע על מספר ווטסאפ" aria-expanded="false" aria-controls="join-wanum-help"><span aria-hidden="true">💡</span></button>
+        </div>
+        <small class="joinHelpNote" id="join-wanum-help" hidden>כדי לתקשר איתנו כמו שצריך חייבים להשתמש בווטסאפ.</small>
+        <input type="tel" name="wanum" id="join-wanum" aria-describedby="join-wanum-help" value="@Value("wanum")" autocomplete="tel" dir="ltr" required />
+    </div>
+    <label class="authField"><span class="joinBirthLabel">תאריך לידה <span class="joinRequired" aria-hidden="true">*</span><small class="joinAgeNote" id="join-age-help">ההצטרפות מגיל 18 בלבד!</small></span><input type="date" name="birth_date" aria-describedby="join-age-help" value="@Value("birth_date")" autocomplete="bday" required /></label>
+    <label class="authField">
+        <span>אני</span>
         <select name="gender">
             <option value="0" selected="@(Value("gender") == "0")">נא לבחור</option>
             <option value="1" selected="@(Value("gender") == "1")">זכר</option>
@@ -39,31 +85,40 @@
             <option value="-1" selected="@(Value("gender") == "-1")">אחר.ת</option>
         </select>
     </label>
-    <label class="authField"><span>תאריך לידה</span><input type="date" name="birth_date" value="@Value("birth_date")" autocomplete="bday" required /></label>
-    <label class="authField"><span>מספר ווטסאפ</span><input type="tel" name="wanum" value="@Value("wanum")" autocomplete="tel" dir="ltr" required /></label>
-    <label class="authField"><span>כתובת מייל</span><input type="email" name="email" value="@Value("email")" autocomplete="email" dir="ltr" required /></label>
-    <label class="authField"><span>טלגרם</span><input name="tlg_nick" value="@Value("tlg_nick")" /></label>
-    <label class="authField"><span>פייסבוק</span><input name="fb" value="@Value("fb")" /></label>
-    <label class="authField"><span>אינסטגרם</span><input name="instagram" value="@Value("instagram")" /></label>
-    <label class="authField"><span>איך הגעת אלינו?</span>
-        <select name="ref_source" id="authReferral" required>
+    <label class="authField"><span>עיר מגורים <span class="joinRequired" aria-hidden="true">*</span></span><input name="city" value="@Value("city")" autocomplete="address-level2" required /></label>
+    <div class="authField">
+        <div class="joinLabelRow">
+            <label for="join-ref_source">איך הגעת אלינו? <span class="joinRequired" aria-hidden="true">*</span></label>
+            <button type="button" class="joinHelpButton" aria-label="מידע על איך הגעת אלינו" aria-expanded="false" aria-controls="join-ref_source-help"><span aria-hidden="true">💡</span></button>
+        </div>
+        <small class="joinHelpNote" id="join-ref_source-help" hidden>אם הגעת בהמלצת חבר.ה, מספר הווטסאפ שלו או שלה יכול לסייע בתהליך האימות.</small>
+        <select name="ref_source" id="join-ref_source" aria-describedby="join-ref_source-help" required>
             <option value="">נא לבחור</option>
             @foreach (var source in sources)
             {
                 <option value="@source.Value" selected="@(source.Value == Value("ref_source"))">@source.Label</option>
             }
         </select>
-    </label>
+    </div>
     <label class="authField" id="authReferralFriend"><span>ווטסאפ של הממליצ.ה</span><input name="ref_source_desc" value="@Value("ref_source_desc")" maxlength="100" /></label>
     <label class="authField" id="authReferralOther"><span>איך הגעת אלינו?</span><input name="ref_source_other" value="@Value("ref_source_other")" maxlength="100" /></label>
-    <label class="authCheck"><input type="checkbox" name="is_terms" checked="@(Value("is_terms") != "")" required /><span>קראתי והסכמתי <a href="~/RegistrationTerms" target="_blank" rel="noopener">לתנאי השימוש</a></span></label>
+    <label class="authCheck"><input type="checkbox" name="is_terms" checked="@(Value("is_terms") != "")" required /><span>קראתי והסכמתי <a href="~/RegistrationTerms" target="_blank" rel="noopener">לתנאי השימוש</a> <span class="joinRequired" aria-hidden="true">*</span></span></label>
+    @await Html.PartialAsync("Shared/Partials/_AuthErrors", errors)
     <button class="authButton" type="submit">שליחת הבקשה</button>
 </form>
 <nav class="authLinks"><a href="~/Register">חזרה להרשמה</a></nav>
 
 @section Scripts {
     <script>
-        const referral = document.getElementById("authReferral");
+        document.querySelectorAll(".joinHelpButton").forEach(button => {
+            const note = document.getElementById(button.getAttribute("aria-controls"));
+            button.addEventListener("click", () => {
+                note.hidden = !note.hidden;
+                button.setAttribute("aria-expanded", String(!note.hidden));
+            });
+        });
+
+        const referral = document.getElementById("join-ref_source");
         function updateReferralFields() {
             document.getElementById("authReferralFriend").hidden = referral.value !== "ref";
             const other = document.getElementById("authReferralOther");

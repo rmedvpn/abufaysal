@@ -103,21 +103,10 @@ namespace Faysal.Helpers
 
         public static string RegisterProspect(HttpContext context)
         {
-            System.Globalization.CultureInfo culture = new System.Globalization.CultureInfo("he-IL");
             DateTime local_time = AppFunctions.LocalTime();
+            bool is_english = Param(context, "lang") == "en";
 
-            int u_id = WebSecurity.CurrentUserId;
-            string sessionId = context.Session.Id;
-
-            string theHtmlOutput = "";
-            var db = Database.Open("faysal");
-            var sqlSelect = "";
-
-            bool is_valid_entry = true;
-            string validationFailureMsg = "!$!";
             string prospect_name = Param(context, "prospect_name");
-            DateTime birth_date = Convert.ToDateTime("1/1/1900");
-            int gender = 0; try { gender = Convert.ToInt32(Param(context, "gender")); } catch { }
             string city = Param(context, "city");
             string wanum = Param(context, "wanum");
             string email = Param(context, "email");
@@ -127,104 +116,89 @@ namespace Faysal.Helpers
             string ref_source = Param(context, "ref_source");
             string occupation = Param(context, "occupation");
             string more_info = Param(context, "more_info");
-            string involvement = Param(context, "involvement");
-            string inv_other_desc = Param(context, "inv_other_desc");
             string ref_source_desc = Param(context, "ref_source_desc");
             string ref_source_other = Param(context, "ref_source_other");
-            int ref_id = 0; try { ref_id = Convert.ToInt32(Param(context, "ref_id")); } catch { }
-            int aff_id = 0; try { aff_id = Convert.ToInt32(Param(context, "aff_id")); } catch { }
-            string usage_habits = ""; usage_habits = Param(context, "usage_habits");
+            string usage_habits = Param(context, "usage_habits");
             string ref_txt = "";
-            bool is_license = false; if (Param(context, "is_license") == "yes") { is_license = true; }
             string license_info = Param(context, "license_info");
-            bool involvement_volunteer = false; if (string.IsNullOrWhiteSpace(Param(context, "involvement_volunteer"))) { involvement_volunteer = true; }
-            bool involvement_paid = false; if (string.IsNullOrWhiteSpace(Param(context, "involvement_paid"))) { involvement_paid = true; }
-            bool involvement_social = false; if (string.IsNullOrWhiteSpace(Param(context, "involvement_social"))) { involvement_social = true; }
-            bool involvement_other = false; if (string.IsNullOrWhiteSpace(Param(context, "involvement_other"))) { involvement_other = true; }
-            bool is_terms = false; if (!string.IsNullOrWhiteSpace(Param(context, "is_terms"))) { is_terms = true; }
             string involvement_other_info = Param(context, "involvement_other_info");
-            string lang = Param(context, "lang");
-            try { birth_date = Convert.ToDateTime(Param(context, "birth_date")); } catch { birth_date = Convert.ToDateTime("1/1/1900"); }
 
-            int age = 0;
+            int.TryParse(Param(context, "gender"), out int gender);
+            int.TryParse(Param(context, "ref_id"), out int ref_id);
 
+            bool is_license = Param(context, "is_license") == "yes";
+            bool involvement_volunteer = string.IsNullOrWhiteSpace(Param(context, "involvement_volunteer"));
+            bool involvement_paid = string.IsNullOrWhiteSpace(Param(context, "involvement_paid"));
+            bool involvement_social = string.IsNullOrWhiteSpace(Param(context, "involvement_social"));
+            bool involvement_other = string.IsNullOrWhiteSpace(Param(context, "involvement_other"));
+            bool is_terms = !string.IsNullOrWhiteSpace(Param(context, "is_terms"));
 
+            DateTime today = local_time.Date;
+            bool is_valid_birth_date = DateTime.TryParseExact(
+                Param(context, "birth_date"),
+                "yyyy-MM-dd",
+                System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None,
+                out DateTime birth_date)
+                && birth_date <= today;
 
-            if (birth_date != Convert.ToDateTime("1/1/1900"))
+            var errors = new System.Collections.Generic.List<string>();
+
+            if (string.IsNullOrWhiteSpace(prospect_name))
+                errors.Add(is_english ? "Full name is a required field!" : "שם הוא שדה חובה!");
+
+            if (string.IsNullOrWhiteSpace(email) || !AppFunctions.ValidateEmail(email))
+                errors.Add(is_english ? "Please enter a valid email address!" : "חובה להזין כתובת מייל תקינה!");
+
+            if (string.IsNullOrWhiteSpace(wanum))
+                errors.Add(is_english ? "WhatsApp# is a required field!" : "מספר ווטסאפ הוא שדה חובה!");
+
+            if (!is_valid_birth_date)
+                errors.Add(is_english ? "Please enter a valid birth date!" : "תאריך לידה לא תקין!");
+            else if (birth_date > today.AddYears(-18))
+                errors.Add(is_english ? "18 is the minimum age to join us!" : "ההצטרפות מגיל 18 בלבד!");
+
+            if (string.IsNullOrWhiteSpace(city))
+                errors.Add(is_english ? "City is a required field!" : "עיר הוא שדה חובה!");
+
+            if (string.IsNullOrWhiteSpace(ref_source))
+                errors.Add(is_english ? "Please specify how did you find us!" : "חובה לציין איך הגעת אלינו!");
+            else if (ref_source == "other" && string.IsNullOrWhiteSpace(ref_source_other))
+                errors.Add(is_english ? "Please specify how did you find us!" : "חובה לפרט איך הגעת אלינו!");
+
+            if (!is_terms)
+                errors.Add(is_english ? "You are required to consent to the terms of use!" : "חייבים להסכים לתנאי השימוש!");
+
+            if (errors.Count > 0)
+                return "!$!" + string.Join("<br>", errors) + "<br>";
+
+            if (ref_source == "other")
+                ref_source_desc = ref_source_other;
+
+            try { wanum = AppFunctions.Wanumize(wanum); } catch { }
+
+            var db = Database.Open("faysal");
+            try
             {
-                DateTime zeroTime = new DateTime(1, 1, 1);
-                TimeSpan span = local_time - birth_date;
-                age = (zeroTime + span).Year - 1;
-            }
-
-            if (lang == "en")
-            {
-                if (prospect_name == "") { is_valid_entry = false; validationFailureMsg += "Full name is a required field!<br>"; }
-                if (city == "") { is_valid_entry = false; validationFailureMsg += "City is a required field!<br>"; }
-                if (birth_date == Convert.ToDateTime("1/1/1900") || age < 0) { is_valid_entry = false; validationFailureMsg += "Please enter a valid birth date!<BR>"; }
-                if (age < 18 && age > 0) { is_valid_entry = false; validationFailureMsg += "18 is the minimum age to join us!<br>"; }
-
-                if (wanum == "") { is_valid_entry = false; validationFailureMsg += "WhatsApp# is a required field!<br>"; }
-                if (email == "" || !AppFunctions.ValidateEmail(email)) { is_valid_entry = false; validationFailureMsg += "Please enter a valid email address!<br>"; }
-
-                if (ref_source == "") { is_valid_entry = false; validationFailureMsg += "Please specify how did you find us!<br>"; }
-                if (ref_source == "other" && ref_source_other == "") { is_valid_entry = false; validationFailureMsg += "Please specify how did you find us!<br>"; }
-                //if (usage_habits == "") { is_valid_entry = false; validationFailureMsg += "Usage habbits is a required field!<br>"; }
-                if (ref_source == "other") { ref_source_desc = ref_source_other; }
-                if (!is_terms) { is_valid_entry = false; validationFailureMsg += "You are required to consent to the terms of use!<br>"; }
-            }
-            else
-            {
-                if (prospect_name == "") { is_valid_entry = false; validationFailureMsg += "שם הוא שדה חובה!<br>"; }
-                if (city == "") { is_valid_entry = false; validationFailureMsg += "עיר הוא שדה חובה!<br>"; }
-                if (birth_date == Convert.ToDateTime("1/1/1900") || age < 0) { is_valid_entry = false; validationFailureMsg += "תאריך לידה לא תקין!<BR>"; }
-                if (age < 18 && age > 0) { is_valid_entry = false; validationFailureMsg += "ההצטרפות מגיל 18 בלבד!<br>"; }
-
-                if (wanum == "") { is_valid_entry = false; validationFailureMsg += "מספר ווטסאפ הוא שדה חובה!<br>"; }
-                if (email == "" || !AppFunctions.ValidateEmail(email)) { is_valid_entry = false; validationFailureMsg += "חובה להזין כתובת מייל תקינה!<br>"; }
-
-                if (ref_source == "") { is_valid_entry = false; validationFailureMsg += "חובה לציין איך הגעת אלינו!<br>"; }
-                if (ref_source == "other" && ref_source_other == "") { is_valid_entry = false; validationFailureMsg += "חובה לפרט איך הגעת אלינו!<br>"; }
-                //if (usage_habits == "") { is_valid_entry = false; validationFailureMsg += "חובה לציין הרגלי צריכה!<br>"; }
-                if (ref_source == "other") { ref_source_desc = ref_source_other; }
-                if (!is_terms) { is_valid_entry = false; validationFailureMsg += "חייבים להסכים לתנאי השימוש!<br>"; }
-            }
-
-
-            if (is_valid_entry)
-            {
-                try { wanum = AppFunctions.Wanumize(wanum); } catch { }
-                sqlSelect = "SELECT serial FROM webprospects WHERE wanum=@0";
+                string sqlSelect = "SELECT serial FROM webprospects WHERE wanum=@0";
                 var checkDup = db.QuerySingle(sqlSelect, wanum);
-                if (checkDup == null)
+                if (checkDup != null)
                 {
-                    sqlSelect = "INSERT INTO WebProspects (ts,prospect_name,birth_date,gender,city,wanum,email,fb,instagram,tlg_nick,ref_txt,occupation,refer_id,ref_source,usage_habits,ref_source_desc,more_info,is_license,license_info,involvement_volunteer,involvement_paid,involvement_social,involvement_other,involvement_other_info) VALUES(@0,@1,@2,@3,@4,@5,@6,@7,@8,@9,@10,@11,@12,@13,@14,@15,@16,@17,@18,@19,@20,@21,@22,@23)";
-                    db.Execute(sqlSelect, local_time, prospect_name, birth_date, gender, city, wanum, email, fb, instagram, tlg_nick, ref_txt, occupation, ref_id, ref_source, usage_habits, ref_source_desc, more_info, is_license, license_info, involvement_volunteer, involvement_paid, involvement_social, involvement_other, involvement_other_info);
-                    // AppFunctions.WriteWebStats("LEAD", 1, ref_id);
-                    theHtmlOutput = "הכל תקין!";
-                }
-                else
-                {
-                    if (lang == "en") { validationFailureMsg += "The WhatsApp# you are trying to register already exists in our system!<br>"; }
-                    else { validationFailureMsg += "מספר הטלפון שהוזן כבר קיים במערכת!<br>"; }
-
-                    theHtmlOutput = validationFailureMsg;
+                    return "!$!" + (is_english
+                        ? "The WhatsApp# you are trying to register already exists in our system!<br>"
+                        : "מספר הטלפון שהוזן כבר קיים במערכת!<br>");
                 }
 
+                sqlSelect = "INSERT INTO WebProspects (ts,prospect_name,birth_date,gender,city,wanum,email,fb,instagram,tlg_nick,ref_txt,occupation,refer_id,ref_source,usage_habits,ref_source_desc,more_info,is_license,license_info,involvement_volunteer,involvement_paid,involvement_social,involvement_other,involvement_other_info) VALUES(@0,@1,@2,@3,@4,@5,@6,@7,@8,@9,@10,@11,@12,@13,@14,@15,@16,@17,@18,@19,@20,@21,@22,@23)";
+                db.Execute(sqlSelect, local_time, prospect_name, birth_date, gender, city, wanum, email, fb, instagram, tlg_nick, ref_txt, occupation, ref_id, ref_source, usage_habits, ref_source_desc, more_info, is_license, license_info, involvement_volunteer, involvement_paid, involvement_social, involvement_other, involvement_other_info);
 
+                return "הכל תקין!";
             }
-            else
+            finally
             {
-                theHtmlOutput = validationFailureMsg;
-
+                db.Close();
             }
-
-            db.Close();
-
-
-            return theHtmlOutput;
         }
-
 
         public static string CheckRegistrationCode(HttpContext context)
         {
