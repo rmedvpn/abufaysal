@@ -97,6 +97,12 @@ function AjaxActions(field, value, loader_element, param1, param2, param3, param
     console.log(theHandler);
 
     var formData = new FormData();
+    const feedbackForm = field === "SubmitFeedback" ? document.getElementById(param1) : null;
+    if (feedbackForm) {
+        if (feedbackForm.dataset.submitting === "true") return;
+        feedbackForm.dataset.submitting = "true";
+        UpdateSiteBottomBar(controller.getActiveSlidebar());
+    }
     const storefrontReview = field === "PlaceOrder"
         ? document.getElementById(param1)?.closest('[data-order-view="review"]')
         : null;
@@ -154,6 +160,13 @@ function AjaxActions(field, value, loader_element, param1, param2, param3, param
             delete storefrontReview.dataset.submitting;
             UpdateSiteBottomBar(controller.getActiveSlidebar());
             Notify("לא ניתן לשלוח את ההזמנה. נא לנסות שוב.", 3);
+        }
+        if (this.readyState === 4 && this.status !== 200 && feedbackForm) {
+            if (document.getElementById(loader_element)) hideElement(loader_element);
+            delete feedbackForm.dataset.submitting;
+            UpdateSiteBottomBar(controller.getActiveSlidebar());
+            BarNotify("לא ניתן לשלוח את המשוב כרגע. נא לנסות שוב.", 3);
+            return;
         }
         if (this.readyState == 4 && this.status == 200) {
             if (document.getElementById(loader_element)) {
@@ -318,15 +331,21 @@ function AjaxActions(field, value, loader_element, param1, param2, param3, param
 
 
 
-                case "SubmitFeedback":
-                    sbload('MainMenu', 'Caller?p1=MainMenu');
-                    Notify(theRes.replace("!$!", ""), 1);
+                case "SubmitFeedback": {
+                    const message = theRes.trim();
+                    if (message.startsWith("!$!") || !message) {
+                        if (feedbackForm) delete feedbackForm.dataset.submitting;
+                        UpdateSiteBottomBar(controller.getActiveSlidebar());
+                        BarNotify(message.slice(3) || "לא התקבל אישור על שליחת המשוב.", 3);
+                        break;
+                    }
 
-
+                    const activeSidebar = controller.getActiveSlidebar();
+                    const activeContent = document.getElementById(activeSidebar ? activeSidebar + "Content" : "MainBodyContent");
+                    if (feedbackForm && activeContent?.contains(feedbackForm)) ControlButton();
+                    BarNotify(message, 1, true);
                     break;
-
-
-
+                }
 
                 case "ChangePw":
                     if (!theRes.startsWith("!$!")) {

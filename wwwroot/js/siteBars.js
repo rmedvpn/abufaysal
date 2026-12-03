@@ -46,6 +46,7 @@ const SiteTopBarConfig = {
     custom: { right: ["back"], center: [], left: ["contact"] },
     builder: { right: ["back"], center: [], left: ["notifications"] },
     StorefrontSb: { right: ["back"], center: [], left: ["notifications"] },
+    feedback: { right: ["back"], center: [], left: [] },
     sidebar: { right: ["back"], center: [], left: ["home"] }
 };
 
@@ -86,7 +87,8 @@ function UpdateSiteTopBar(sidebar) {
     const accountView = content?.querySelector("[data-account-view]");
     const checkoutView = orderView?.dataset.orderView === "checkout" || orderView?.dataset.orderView === "review";
     let config = SiteTopBarConfig[sidebar] || SiteTopBarConfig[view];
-    if (checkoutView) config = SiteTopBarConfig.checkout;
+    if (orderView?.dataset.orderView === "feedback") config = SiteTopBarConfig.feedback;
+    else if (checkoutView) config = SiteTopBarConfig.checkout;
     else if (accountView || orderView?.dataset.orderView === "cart" || content?.querySelector(".abuOrderHistory")) {
         config = SiteTopBarConfig.backWithContact;
     }
@@ -388,6 +390,18 @@ function UpdateSiteBottomBar(sidebar) {
 
     document.getElementById("SiteBottomBarMember").hidden = Boolean(accountView || catalog || builder || cart || checkout || review || thankYou) || !config.showShortcuts;
     document.getElementById("SiteBottomBarFaq").hidden = Boolean(accountView || catalog || builder || cart || checkout || review || thankYou) || !config.showShortcuts;
+
+    const feedbackView = content?.querySelector('[data-order-view="feedback"]');
+    if (feedbackView) {
+        const form = feedbackView.querySelector("#OrderFbForm");
+        const submitting = form?.dataset.submitting === "true";
+        label.textContent = submitting ? "שולח משוב…" : "שליחת משוב";
+        action.disabled = !form || submitting;
+        action.onclick = form ? () => AjaxActions("SubmitFeedback", "", "MainLoader", form.id) : null;
+        document.getElementById("SiteBottomBarMember").hidden = true;
+        document.getElementById("SiteBottomBarFaq").hidden = true;
+    }
+
 }
 
 function ApplyCatalogBarSummary(catalog, response, quantities) {
